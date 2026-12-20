@@ -17,7 +17,7 @@
 //   --dir ПАПКА    рабочая папка: скиллы, файлы, запуски (по умолчанию ~/AgentsWorkspace)
 //   --no-open      не открывать окно разрешений само (адрес печатается в консоли)
 //   --no-lan       не принимать устройства сети из домашней сети (по умолчанию — порт --port + 2, только в сети устройств)
-//   --no-update    не обновляться (по умолчанию помощник сам берёт последнюю версию из Releases открытого репозитория onelinkservice/Helpers)
+//   --no-update    не обновляться (по умолчанию помощник сам берёт последнюю версию из корня открытого репозитория onelinkservice/Helpers)
 // Окно помощника: имя устройства, интернет-адрес, код подключения (10 минут), ограничения на этом устройстве, запросы на разрешение.
 // CFD_URL (необязательно) — другое место загрузки cloudflared; CLOUDFLARED — путь к уже установленному (в приложении для Android — свой: скачанные файлы там не запускаются).
 // Поиск: по умолчанию DuckDuckGo; с переменной окружения BRAVE_API_KEY — Brave Search API.
@@ -47,10 +47,10 @@ const WPORT = PORT + 1; // окно помощника: отдельный по�
 const SELF = ['http://127.0.0.1:' + WPORT, 'http://localhost:' + WPORT];
 if (!ORIGINS.length) { console.error('Укажите сайт: node agents-helper.mjs --origin https://ваш-сайт (любой сайт — --origin *)'); process.exit(1); }
 
-// ---------- обновление (запрос 9, уточнение 8; ответ 19.12.2026 «пусть обновляются»): последняя версия — в Releases открытого репозитория onelinkservice/Helpers.
+// ---------- обновление (запрос 9, уточнения 8–10; ответ 19.12.2026 «пусть обновляются»): последняя версия — в корне открытого репозитория onelinkservice/Helpers (уточнение 10: без выпусков).
 // Процесс-обёртка запускает помощника отдельным процессом — свою версию или скачанную, если она новее; помощник, скачав новую, ждёт, пока нет работы,
 // и выходит с кодом 75 — обёртка запускает новую. Те же параметры, порты, ключ сети и настройки: файл ~/.agents-helper.json общий.
-const UPD_URL = process.env.DMM_UPDATE_URL || 'https://github.com/onelinkservice/Helpers/releases/latest/download/agents-helper.mjs';
+const UPD_URL = process.env.DMM_UPDATE_URL || 'https://raw.githubusercontent.com/onelinkservice/Helpers/main/agents-helper.mjs'; // файл в корне репозитория (ответ 19.12.2026: «давай сразу в репозиторий… удаляй старые версии, публикуй новые»), не выпуск
 const NOUPD = argv.includes('--no-update'), UPD_F = path.join(os.homedir(), '.agents-helper-update.mjs'), UPD_CODE = 75;
 const verOf = t => { const m = /^const VERSION = (\d+);/m.exec(String(t || '')); return m ? +m[1] : 0; };
 const updVer = async () => { try { return verOf(await fs.readFile(UPD_F, 'utf8')); } catch (e) { return 0; } };
@@ -2122,7 +2122,7 @@ serve(false).listen(PORT, '127.0.0.1', () => {
   tunnel(); setInterval(tunnel, 10000).unref();
   if (!NOUPD && process.env.DMM_WORKER === '1') { setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY || 20000).unref(); setInterval(updCheck, 6 * 3600000).unref(); }
 });
-// проверка обновления: файл помощника из Releases; версия новее — сохраняется (только владельцу), проверяется синтаксис;
+// проверка обновления: файл помощника из корня репозитория Helpers; версия новее — сохраняется (только владельцу), проверяется синтаксис;
 // нет работы (запросов, заданий, сессий браузера и приложений, запросов разрешения) — выход с кодом 75, обёртка запускает новую
 let updNew = 0, UPD_W = 0;
 async function updCheck() {
