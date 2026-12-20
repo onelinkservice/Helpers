@@ -17,7 +17,7 @@
 //   --dir ПАПКА    рабочая папка: скиллы, файлы, запуски (по умолчанию ~/AgentsWorkspace)
 //   --no-open      не открывать окно разрешений само (адрес печатается в консоли)
 //   --no-lan       не принимать устройства сети из домашней сети (по умолчанию — порт --port + 2, только в сети устройств)
-//   --no-update    не обновляться (по умолчанию помощник сам берёт последнюю версию из открытого репозитория onelinkservice/Helpers)
+//   --no-update    не обновляться (по умолчанию помощник сам берёт последнюю версию из Releases открытого репозитория onelinkservice/Helpers)
 // Окно помощника: имя устройства, интернет-адрес, код подключения (10 минут), ограничения на этом устройстве, запросы на разрешение.
 // CFD_URL (необязательно) — другое место загрузки cloudflared; CLOUDFLARED — путь к уже установленному (в приложении для Android — свой: скачанные файлы там не запускаются).
 // Поиск: по умолчанию DuckDuckGo; с переменной окружения BRAVE_API_KEY — Brave Search API.
@@ -35,7 +35,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 13;
+const VERSION = 14;
 const PORT = +opt('port', 47321);
 const ORIGINS = all('origin');
 const ANY = ORIGINS.includes('*'); // «--origin *» — любой сайт: интерфейс открывают где угодно (на ПК из файла, в claude.ai, в ChatGPT); вход — кодом из окна или паролем сети
@@ -47,10 +47,10 @@ const WPORT = PORT + 1; // окно помощника: отдельный по�
 const SELF = ['http://127.0.0.1:' + WPORT, 'http://localhost:' + WPORT];
 if (!ORIGINS.length) { console.error('Укажите сайт: node agents-helper.mjs --origin https://ваш-сайт (любой сайт — --origin *)'); process.exit(1); }
 
-// ---------- обновление (запрос 9, уточнения 9, 10): последняя версия — файлы в открытом репозитории onelinkservice/Helpers (ветка main).
+// ---------- обновление (запрос 9, уточнение 8; ответ 19.12.2026 «пусть обновляются»): последняя версия — в Releases открытого репозитория onelinkservice/Helpers.
 // Процесс-обёртка запускает помощника отдельным процессом — свою версию или скачанную, если она новее; помощник, скачав новую, ждёт, пока нет работы,
 // и выходит с кодом 75 — обёртка запускает новую. Те же параметры, порты, ключ сети и настройки: файл ~/.agents-helper.json общий.
-const UPD_URL = process.env.DMM_UPDATE_URL || 'https://github.com/onelinkservice/Helpers/raw/main/agents-helper.mjs';
+const UPD_URL = process.env.DMM_UPDATE_URL || 'https://github.com/onelinkservice/Helpers/releases/latest/download/agents-helper.mjs';
 const NOUPD = argv.includes('--no-update'), UPD_F = path.join(os.homedir(), '.agents-helper-update.mjs'), UPD_CODE = 75;
 const verOf = t => { const m = /^const VERSION = (\d+);/m.exec(String(t || '')); return m ? +m[1] : 0; };
 const updVer = async () => { try { return verOf(await fs.readFile(UPD_F, 'utf8')); } catch (e) { return 0; } };
@@ -373,7 +373,7 @@ const send = (res, code, body, type = 'application/json; charset=utf-8') => { re
 const body = req => new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > 30e6) { bad(new Error('слишком большой запрос')); req.destroy(); } else ch.push(c); });
   req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (e) { bad(new Error('нужен JSON')); } }); req.on('error', bad); });
 const H = {};
-H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), page: pgVer, net: {id: cfg.net.id, on: netOn()}},
+H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), page: pgVer, srv: await srvCan(), net: {id: cfg.net.id, on: netOn()}},
   await DEVP, {url: NET.url, limits: await LIMP});
 H['/load'] = async () => { want = Date.now(); if (!LD.at) { await tick(); await new Promise(r => setTimeout(r, 700)); await tick(); } return LD; };
 H['/fetch'] = async (b, o) => {
@@ -1682,7 +1682,7 @@ async function lanPost(url, pth, b) {
   catch (e) { throw new Error('нет связи с ' + url); } finally { clearTimeout(t); }
 }
 // приём в домашней сети: только сообщения устройств сети, ответ — зашифрованный; не расшифровалось — как неверный пароль
-const LAN_P = ['/net/peer', '/net/data', '/net/data/get'];
+const LAN_P = ['/net/peer', '/net/data', '/net/data/get', '/net/srv'];
 function lanStart() {
   if (NOLAN || lanSrv || !netOn()) return;
   const srv = lanSrv = http.createServer(async (req, res) => {
@@ -1725,6 +1725,9 @@ async function netApi(pth, b, o) {
   }
   if (pth === '/net/data') { const m = dataOpen(b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
     for (const x of m.items || []) dataKeep(x.id, x.ts, x.data); return [200, {ok: true}]; }
+  if (pth === '/net/srv') { const m = srvOpen('srv', b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
+    if (m.k === 'beat') { const s = SRV.get(String(m.id)); if (s) s.beats[String(m.by)] = Date.now(); } else if (m.k === 'ask') { const s = SRV.get(String(m.id)); if (s && s.data) srvShare(s); } else if (m.k === 'copy' && m.b) await srvPut(m.b, m.o, m.b.by ? String(m.b.by) : 'dev:' + m.from);
+    return [200, {ok: true}]; }
   if (pth === '/net/data/get') { const m = dataOpen(b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
     return [200, dataPack((m.items || []).map(String).filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data})))]; }
   return null;
@@ -1850,9 +1853,182 @@ H['/page/done'] = async b => { const v = pgV(b.ver), n = path.join(PG_DIR, 'new-
   await fs.access(path.join(n, 'agents.html')).catch(() => { throw new Error('нет agents.html'); });
   await fs.writeFile(path.join(n, 'ver.txt'), v); await fs.rm(PG_CUR, {recursive: true, force: true}); await fs.rename(n, PG_CUR); pgVer = v; return {page: v}; };
 
+// ---------- сервер на устройстве (запрос 30, решение 23): копии работы сохранений от страниц, подхват работы, когда страница пропала,
+// страница-сервер — та же программа в браузере без окна с адреса 127.0.0.1 и ключом запуска. Копии — только в своём каталоге, обменом данных не рассылаются
+const SRV_DIR = path.join(os.homedir(), '.agents-helper-srv'), SRV_PG = path.join(PG_DIR, 'srv'), SRV = new Map(), SRV_P = new Map();
+const SRV_T = process.env.DMM_SRV_FAST === '1' ? 8000 : 30000; // сколько молчания — пропажа (в тестах — 8 с: больше 5 с между отметками вкладки)
+const srvId = v => { v = String(v || ''); if (!/^[0-9A-Za-z_-]{1,60}$/.test(v)) throw new Error('неверный id сохранения'); return v; };
+const srvMe = () => 'dev:' + cfg.net.id;
+const srvDl = s => (s && s.data && Array.isArray(s.data.dialogs) ? s.data.dialogs : []).filter(D => D && D.id);
+const srvMine = s => srvDl(s).filter(D => D.ck && D.ck.by === srvMe());
+async function srvKeep(s) { await fs.mkdir(SRV_DIR, {recursive: true, mode: 0o700}); await fs.writeFile(path.join(SRV_DIR, s.id + '.json'), JSON.stringify(s), {mode: 0o600}); }
+(async () => { try { for (const f of await fs.readdir(SRV_DIR)) if (f.endsWith('.json')) { try { const s = JSON.parse(await fs.readFile(path.join(SRV_DIR, f), 'utf8')); if (s && s.id) SRV.set(s.id, s); } catch (e) {} } } catch (e) {}
+  setTimeout(() => { for (const s of SRV.values()) srvTell(s, 'ask', {id: s.id}); }, 3000).unref(); })(); // после запуска: где теперь работа — спросить устройства работы (пока его не было, её могли взять)
+const srvCan = async () => !TERMUX && ((await brList().catch(() => [])).length > 0 || !!CFT_PF);
+// код страницы-сервера — версии копии: из своего интерфейса той же версии; нет — страница должна положить его (/page/put, /page/done)
+async function srvPage(v) { v = pgV(v); const d = path.join(SRV_PG, v); if (await exists(path.join(d, 'agents.html'))) return true;
+  if (pgVer !== v) return false; await fs.mkdir(SRV_PG, {recursive: true}); await fs.cp(PG_CUR, d, {recursive: true}); return true; }
+// копия от другого устройства сети: работа его страницы-сервера (отметки — его, данные — его)
+const srvPack = (k, o) => { const m = JSON.stringify(Object.assign({from: cfg.net.id, ts: Date.now()}, o)); return {m, s: hm(cfg.net.key, k + '|' + m)}; };
+const srvOpen = (k, j) => { if (!netOn() || !j || typeof j.m !== 'string' || !same(j.s, hm(cfg.net.key, k + '|' + j.m))) return null; try { const m = JSON.parse(j.m); return Math.abs(Date.now() - +m.ts) > 120000 ? null : m; } catch (e) { return null; } };
+function srvTell(s, k, o) { if (!netOn()) return; for (const id of s.devs || []) { const p = (cfg.net.peers || {})[id]; if (p && id !== cfg.net.id) netPeer(id, p, '/net/srv', srvPack('srv', Object.assign({k}, o))).catch(() => {}); } }
+const srvUnpark = (s, id) => { s.cmd = (s.cmd || []).filter(c => !(c.c === 'park' && c.d === id)); }; // работа диалога снова здесь — старая команда «отпустить» по нему не нужна
+const srvShare = s => srvTell(s, 'copy', {b: {id: s.id, name: s.name, time: s.time, ver: s.ver, devs: s.devs, dd: s.dd, pref: s.pref, hold: !!s.hold, fin: s.fin, data: s.data, cfg: s.cfg}, o: s.o}); // копия устройства — остальным устройствам работы
+// данные копии (решение 23): у снимка работы — кто её ведёт (ck.by) и с какого времени (ck.at). Двое взяли одну работу — остаётся тот, кто взял позже; ход работы
+// того же владельца обновляет только он сам; без снимка (кончил или остановил) — только от того, кто её вёл; снимок запуска, начатого до итога устройства (fin), итог не затирает.
+// Работу этого устройства взял другой — открытая страница-сервер её отпускает
+function srvMerge(s, data, from) { const F = s.fin || (s.fin = {}), ft = id => +((F[id] || {}).t || 0), fs = id => +((F[id] || {}).seq || 0), fn = id => +((F[id] || {}).n || 0), nw = (I, id) => (+I.seq || 0) > fs(id) || (Array.isArray(I.msgs) ? I.msgs.length : 0) > fn(id), at = D => +((D && D.ck && D.ck.at) || 0), snd = String(from || ''), me = srvMe();
+  const cur = new Map(srvDl(s).map(D => [D.id, D])), inc = Array.isArray(data.dialogs) ? data.dialogs : [], lost = [];
+  const pick = (E, I) => { if (!E) return I;
+    if (E.ck && I.ck) { if (at(I) !== at(E)) return at(I) > at(E) ? I : E; return E.ck.by === I.ck.by && E.ck.by === snd && E.ck.by !== me ? I : E; }
+    if (E.ck) return E.ck.by === snd || +(I.ce || 0) > at(E) ? I : E; // ce — работа там кончилась или остановлена позже, чем взята здесь
+    if (I.ck && +(E.ce || 0) > at(I)) return E;
+    if (I.ck) return (E.id in F) && at(I) <= ft(E.id) && !nw(I, E.id) ? E : I; // новее итога по времени или по числу писем и сообщений (часы устройств могут расходиться)
+    return (E.id in F) && !nw(I, E.id) ? E : I; };
+  const d = Object.assign({}, data);
+  d.dialogs = inc.map(I => { if (!I || !I.id) return I; const E = cur.get(I.id), W = pick(E, I);
+    if (W === I && E && E.ck && E.ck.by === me && !(I.ck && I.ck.by === me)) lost.push(I.id);
+    if (W === I && (I.id in F) && (I.ck ? at(I) > ft(I.id) || nw(I, I.id) : nw(I, I.id))) delete F[I.id];
+    return W; });
+  cur.forEach((E, id) => { if (!inc.some(x => x && x.id === id) && E.ck && String(E.ck.by || '').startsWith('dev:')) d.dialogs.push(E); });
+  { const x = SRV_P.get(s.id); if (x && x.led) lost.forEach(id => x.led.delete(id)); }
+  if (lost.length && (SRV_P.has(s.id) || SRV_ST.has(s.id))) s.cmd = (s.cmd || []).concat(lost.map(id => ({c: 'park', d: id})));
+  return d; }
+async function srvPut(b, o, from) {
+  const id = srvId(b.id), s0 = SRV.get(id), s = s0 || {id, cmd: [], beats: {}};
+  if (b.data && typeof b.data === 'object') s.data = srvMerge(s, b.data, from || String(b.by || ''));
+  ['name', 'time', 'ver', 'by'].forEach(k => { if (b[k] != null) s[k] = String(b[k]).slice(0, 300); });
+  if (b.cfg && typeof b.cfg === 'object') s.cfg = b.cfg;
+  if (String(from || '').startsWith('dev:') && b.fin && typeof b.fin === 'object') Object.entries(b.fin).forEach(([k, f]) => { if (f && typeof f === 'object' && +f.t > +(((s.fin = s.fin || {})[k] || {}).t || 0)) s.fin[k] = {t: +f.t, seq: +f.seq || 0, n: +f.n || 0}; });
+  if (Array.isArray(b.devs)) s.devs = b.devs.map(String).slice(0, 20);
+  if (b.dd && typeof b.dd === 'object') s.dd = Object.fromEntries(Object.entries(b.dd).slice(0, 200).map(([k, v]) => [String(k), (Array.isArray(v) ? v : []).map(String).slice(0, 20)])); // устройства работы каждого диалога
+  if (!String(from || '').startsWith('dev:')) s.hold = !!b.hold; else if (b.hold != null) s.hold = !!b.hold;
+  if (b.pref && typeof b.pref === 'object') s.pref = Object.fromEntries(Object.entries(b.pref).slice(0, 200).map(([k, v]) => [String(k), String(v)])); // «Конкретное устройство» правила диалога: id устройства сети
+  if (o) s.o = o; s.beats = s.beats || {}; s.beats[from || String(b.by || 'tab')] = Date.now(); s.done = false;
+  SRV.set(id, s); await srvKeep(s); return s; }
+H['/srv/copy'] = async (b, o) => { if (!(await srvCan())) throw new Error('на этом устройстве нет браузера для работы без окна');
+  const s = await srvPut(b, o); const page = s.ver ? await srvPage(s.ver) : false;
+  srvTell(s, 'copy', {b: {id: s.id, name: s.name, time: s.time, ver: s.ver, by: s.by, devs: s.devs, dd: s.dd, pref: s.pref, hold: !!s.hold, fin: s.fin, data: s.data, cfg: s.cfg}, o});
+  return {ok: true, page}; };
+H['/srv/beat'] = async b => { const t = Date.now(); for (const id of (Array.isArray(b.ids) ? b.ids : []).map(String)) { const s = SRV.get(id); if (s) { s.beats[String(b.by || 'tab')] = t; srvTell(s, 'beat', {id, by: String(b.by || 'tab')}); } } return {ok: true}; };
+H['/srv/list'] = async () => ({srv: await srvCan(), items: [...SRV.values()].map(s => ({id: s.id, name: s.name, run: SRV_P.has(s.id), wait: s.wait || '', done: !!s.done, dev: cfg.net.id,
+  dialogs: srvDl(s).filter(D => D.ck).map(D => ({d: D.id, by: D.ck.by, at: +D.ck.at || 0})), fin: Object.entries(s.fin || {}).map(([d, f]) => ({d, t: +(f && f.t) || 0, seq: +(f && f.seq) || 0, n: +(f && f.n) || 0}))}))});
+H['/srv/get'] = async b => { const s = SRV.get(srvId(b.id)), t = Date.now();
+  const alive = s ? Object.fromEntries(srvDl(s).filter(D => D.ck && String(D.ck.by || '').startsWith('dev:')).map(D => [D.id, t - (+(s.beats || {})[D.ck.by] || 0) < SRV_T])) : {}; // работа диалога на устройстве идёт: его отметки свежие
+  return s ? {id: s.id, name: s.name, time: s.time, data: s.data, wait: s.wait || '', asks: s.asks || {}, alive, run: SRV_P.has(s.id), done: !!s.done, dev: cfg.net.id} : {none: true}; };
+H['/srv/cmd'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) throw new Error('нет копии этого сохранения'); const c = b.cmd && typeof b.cmd === 'object' ? b.cmd : {};
+  s.cmd = (s.cmd || []).concat([{d: String(c.d || ''), c: String(c.c || ''), text: c.text == null ? undefined : String(c.text).slice(0, 100000), to: c.to, i: c.i, k: c.k == null ? undefined : String(c.k).slice(0, 100), yes: !!c.yes}]).slice(-100); return {ok: true}; };
+// работа диалога d (нет — всех) уходит отсюда к странице by: страница-сервер отпускает её, снимок отдаётся
+H['/srv/take'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) throw new Error('нет копии этого сохранения'); const by = String(b.by || ''), d = b.d ? String(b.d) : '';
+  if (SRV_P.has(s.id) && srvMine(s).some(D => !d || D.id === d)) { s.parked = false; const pc = {c: 'park', d}; s.cmd = (s.cmd || []).concat([pc]);
+    for (let i = 0; i < 300 && SRV_P.has(s.id) && !s.parked; i++) await wait(100);
+    s.cmd = (s.cmd || []).filter(c => c !== pc);
+    if (SRV_P.has(s.id) && !s.parked) throw new Error('страница-сервер не отпустила работу за 30 с — попробуйте ещё раз'); }
+  const ta = Date.now(); srvMine(s).forEach(D => { if (!d || D.id === d) { D.ck.by = by; D.ck.at = ta; } }); if (d && s.asks) delete s.asks[d]; else s.asks = {}; s.hold = false;
+  if (by) { s.by = by; s.beats[by] = Date.now(); srvTell(s, 'beat', {id: s.id, by}); } await srvKeep(s); srvShare(s); // остальные устройства тоже считают вкладку на связи
+  if (!srvMine(s).length) srvClose(s.id); return {data: s.data}; }; // страница отпустила работу этого диалога; другие диалоги идут дальше
+// работа диалога d переходит сюда (переключатель «Где идёт работа»): копию уже положила страница, снимок — этого устройства
+H['/srv/run'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) throw new Error('нет копии этого сохранения');
+  const ids = (Array.isArray(b.ds) ? b.ds : [b.d]).map(x => String(x || '')), L = srvDl(s).filter(x => ids.includes(x.id) && x.ck);
+  if (!L.length) throw new Error('у диалога нет идущей работы');
+  const was = SRV_P.has(s.id) || SRV_ST.has(s.id), prev = L.map(D => D.ck.by);
+  if (!was && !(s.ver && await srvPage(s.ver))) throw new Error('страница-сервер не откроется: у помощника нет страницы этой версии');
+  L.forEach(D => { D.ck.by = srvMe(); D.ck.at = Math.max(Date.now(), +D.ck.at || 0); srvUnpark(s, D.id); }); s.done = false; await srvKeep(s); srvShare(s);
+  if (was) s.cmd = (s.cmd || []).concat(L.map(D => ({c: 'revive', d: D.id}))); // страница-сервер уже открыта — продолжит и эти диалоги
+  else if (!(await srvStart(s).catch(() => false))) { L.forEach((D, i) => { D.ck.by = prev[i]; }); await srvKeep(s); srvShare(s); throw new Error('страница-сервер не открылась'); }
+  return {ok: true}; };
+H['/srv/stop'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) return {ok: true}; s.cmd = (s.cmd || []).concat([{c: 'stop', d: String(b.d || '')}]); return {ok: true}; };
+const SRV_ST = new Set(); // страница-сервер открывается (между проверкой и записью есть ожидание)
+async function srvStart(s) { if (SRV_P.has(s.id) || SRV_ST.has(s.id)) return false; SRV_ST.add(s.id); try { return await srvStart0(s); } finally { SRV_ST.delete(s.id); } }
+async function srvStart0(s) {
+  if (SRV_P.has(s.id) || !s.ver || !(await srvPage(s.ver))) return false;
+  s.cmd = (s.cmd || []).filter(c => c.c !== 'park' && c.c !== 'revive'); if (SRV_NL && s.nl) s.cmd = s.cmd.concat(s.nl.map(d => ({c: 'park', d}))); // нет сети — отпущенное и у новой страницы; новая страница открывается со своими данными: старые «отпустить» и «продолжить» не нужны
+  const B = await brBin(''), key = crypto.randomBytes(24).toString('hex'), tk = crypto.randomBytes(24).toString('hex'), dir = path.join(BR_DIR, 'srv-' + s.id);
+  await fs.rm(dir, {recursive: true, force: true}); await fs.mkdir(dir, {recursive: true});
+  const url = 'http://127.0.0.1:' + PORT + '/srv/' + s.ver + '/agents.html#srv=' + s.id + '&t=' + tk; // в адресе (его видно в списке процессов) — одноразовый билет: страница меняет его на ключ при первом запросе
+  const p = spawn(B.bin, ['--headless=new', '--user-data-dir=' + dir, '--no-first-run', '--no-default-browser-check', '--disable-features=Translate']
+    .concat(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : [], [url]), {stdio: 'ignore'});
+  SRV_P.set(s.id, {p, key, tk, dir, t0: Date.now()}); console.log('Сохранение «' + (s.name || s.id) + '»: работа идёт на этом устройстве (страница-сервер без окна)');
+  p.on('exit', () => { const x = SRV_P.get(s.id); if (x && x.p === p) SRV_P.delete(s.id); fs.rm(dir, {recursive: true, force: true}).catch(() => {}); });
+  return true; }
+function srvClose(id) { const x = SRV_P.get(id); if (!x) return; SRV_P.delete(id); try { x.p.kill(); } catch (e) {} }
+process.on('exit', () => { for (const x of SRV_P.values()) try { x.p.kill(); } catch (e) {} });
+function srvSig() { for (const g of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(g, () => process.exit(0)); } // при остановке помощника страницы-серверы закрываются тоже
+srvSig();
+// подхват: страница (или устройство), которая вела работу диалога, молчит дольше SRV_T — берёт «Конкретное устройство» правила диалога, если оно на связи, иначе устройство работы с меньшим id на связи
+const srvOn = id => id === cfg.net.id || Date.now() - (SEEN[id] || 0) < 60000;
+function srvTaker(s, D, gone) { const P = (s.pref || {})[D.id], A = (s.dd || {})[D.id], L = (Array.isArray(A) ? A : s.devs || []).filter(id => id !== gone && srvOn(id)); // устройства работы этого диалога (галочки)
+  if (P && L.includes(P)) return P; return L.sort()[0] || ''; }
+const SRV_T0 = Date.now(); // помощник только что запущен: отметки с диска старые, устройств сети ещё не видно — подхват ждёт 2 × SRV_T
+// сеть устройства пропала (нет ни одного сетевого адреса, кроме своего) 20 с — работа отпускается: её подхватит другое устройство или вкладка; сеть вернулась — через SRV_T,
+// если за это время никто не взял её позже, работа продолжается здесь. Адресов не видно вовсе (так бывает на телефоне) — проверки нет
+let SRV_SEEN = false, SRV_DN = 0, SRV_NL = 0, SRV_BK = 0;
+const srvNet = () => { try { const up = Object.values(os.networkInterfaces()).flat().some(a => a && !a.internal); if (up) SRV_SEEN = true; return up || !SRV_SEEN; } catch (e) { return true; } };
+async function srvNetTick(t) { if (srvNet()) { SRV_DN = 0; if (!SRV_NL) return false;
+    if (!SRV_BK) { SRV_BK = t; for (const s of SRV.values()) if (s.nl) srvTell(s, 'ask', {id: s.id}); return true; }
+    if (t - SRV_BK < SRV_T) return true;
+    SRV_NL = SRV_BK = 0; for (const s of SRV.values()) { if (!s.nl) continue; const ds = srvMine(s).filter(D => s.nl.includes(D.id)); delete s.nl; if (!ds.length) continue;
+      ds.forEach(D => srvUnpark(s, D.id)); /* время взятия прежнее: взявший или остановивший её за это время (вкладка) — позже */ s.done = false; if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat(ds.map(D => ({c: 'revive', d: D.id})));
+      console.log('Сохранение «' + (s.name || s.id) + '»: сеть вернулась, работу никто не взял — она продолжается здесь'); await srvKeep(s); srvShare(s); }
+    return false; }
+  SRV_BK = 0; if (!SRV_DN) SRV_DN = t; if (SRV_NL) return true; if (t - SRV_DN < 20000) return false;
+  SRV_NL = t; for (const s of SRV.values()) { const ds = srvMine(s).map(D => D.id); if (!ds.length) continue; s.nl = ds;
+    if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).filter(c => c.c !== 'revive').concat(ds.map(d => ({c: 'park', d})));
+    console.log('Сохранение «' + (s.name || s.id) + '»: нет сети 20 с — работа отпущена, чтобы она не шла в двух местах'); }
+  return true; }
+async function srvTick() { const t = Date.now(), fresh = t - SRV_T0 < 2 * SRV_T;
+  if (await srvNetTick(t)) return; // сети нет или ждём после её возврата — ни подхвата, ни запуска страниц
+  if (fresh && t - SRV_T0 > 3000) for (const s of SRV.values()) if (srvMine(s).length) srvTell(s, 'ask', {id: s.id}); // пока ждёт после запуска — спрашивает снова (адреса устройств обновляются раз в 15 с)
+  for (const s of SRV.values()) { if (!s.data) continue; let ch = false;
+    const x = SRV_P.get(s.id), pb = Math.max(+s.pb || 0, x ? x.t0 : 0); // последний признак жизни самой страницы-сервера (её отметка, запись или открытие)
+    if (x && t - pb > 3 * SRV_T) { console.log('Сохранение «' + (s.name || s.id) + '»: страница-сервер не отвечает — открывается заново'); srvClose(s.id); }
+    else if ((x && t - pb < SRV_T) || SRV_ST.has(s.id)) { if (srvMine(s).length) { s.beats[srvMe()] = t; srvTell(s, 'beat', {id: s.id, by: srvMe()}); } } // страница-сервер работает — устройство на связи
+    if (!fresh && s.ver && await srvPage(s.ver)) for (const D of srvDl(s)) { if (!D.ck) continue; const by = String(D.ck.by || '');
+      if (by === srvMe() || !(by in (s.beats || {}))) continue; // работа того, кто здесь не отмечался (страница без устройств), не берётся
+      if (!by.startsWith('dev:') && s.hold) continue; // вкладка отпустила работу до открытия сохранения («Отложить», смена сохранения, «Выход»)
+      if (t - +s.beats[by] < SRV_T) continue;
+      if (srvTaker(s, D, by.startsWith('dev:') ? by.slice(4) : '') === cfg.net.id) { D.ck.by = srvMe(); D.ck.at = t; s.done = false; srvUnpark(s, D.id); ch = true;
+        if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'revive', d: D.id}]); /* страница-сервер уже открыта — продолжит и этот диалог */ console.log('Сохранение «' + (s.name || s.id) + '»: ' + (by.startsWith('dev:') ? 'устройство работы пропало' : 'страница не на связи') + ' — работа диалога «' + (D.name || D.id) + '» продолжается здесь'); } }
+    if (ch) { await srvKeep(s); srvShare(s); } // остальные устройства знают, где теперь работа
+    if (srvMine(s).length && !SRV_P.has(s.id) && !s.done && !fresh) srvStart(s).catch(e => console.log('Страница-сервер не открылась: ' + e.message)); } }
+setInterval(() => { srvTick().catch(() => {}); }, Math.min(5000, SRV_T / 3)).unref();
+// запросы страницы-сервера: только к своему порту по адресу 127.0.0.1, не через интернет-адрес; ключ запуска — в заголовке x-dmm-srv
+async function srvLocal(req, res, u) {
+  const m = /^\/srv\/([0-9a-f]{16,64})\/(.+)$/.exec(u.pathname);
+  if (req.method === 'GET' && m) { const f = m[2]; if (!PG_OK(f)) return send(res, 404, 'нет файла');
+    let d; try { d = await fs.readFile(path.join(SRV_PG, m[1], f)); } catch (e) { return send(res, 404, 'нет файла ' + f, 'text/plain; charset=utf-8'); }
+    res.writeHead(200, {'content-type': PG_TYPE[f.split('.').pop()], 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}); return res.end(d); }
+  const tkh = String(req.headers['x-dmm-srv-t'] || ''), tent = tkh && u.pathname === '/srv/self/boot' ? [...SRV_P.entries()].find(([, x]) => x.tk && same(x.tk, tkh)) : null;
+  if (tent) tent[1].tk = null; // билет — один раз
+  const key = String(req.headers['x-dmm-srv'] || ''), ent = tent || [...SRV_P.entries()].find(([, x]) => key && same(x.key, key)), s = ent && SRV.get(ent[0]);
+  if (!s || req.method !== 'POST') return send(res, 403, {error: 'нет доступа'});
+  const b = await body(req), pth = u.pathname.replace(/^\/srv\/self/, '');
+  try {
+    if (pth === '/boot') { const led = ent[1].led || (ent[1].led = new Set()); srvMine(s).forEach(D => { if (tent || D.id === String(b.d || '')) led.add(D.id); }); // страница получила этот снимок — дальше она ведёт диалог
+      return send(res, 200, Object.assign({id: s.id, name: s.name, time: s.time, data: s.data, cfg: s.cfg || {}, dev: cfg.net.id}, tent ? {key: ent[1].key} : {})); }
+    if (pth === '/put') { if (b.data && typeof b.data === 'object') { const mine = new Map(srvMine(s).map(D => [D.id, D])), led = ent[1].led || (ent[1].led = new Set()), me = srvMe();
+        const inc = Array.isArray(b.data.dialogs) ? b.data.dialogs : []; led.forEach(id => { if (!mine.has(id)) led.delete(id); }); // работу диалога у неё забрали — она его больше не ведёт
+        inc.forEach(D => { if (D && D.ck && D.ck.by === me) led.add(D.id); }); // диалоги, которые эта страница сама ведёт (присылала со своей отметкой)
+        const done = new Set(); inc.forEach(D => { if (D && mine.has(D.id) && !D.ck && led.has(D.id)) { done.add(D.id); (s.fin = s.fin || {})[D.id] = {t: Date.now(), seq: +D.seq || 0, n: Array.isArray(D.msgs) ? D.msgs.length : 0}; led.delete(D.id); } }); // работа кончилась здесь — итог
+        const own = D => mine.has(D.id) && (D.ck ? D.ck.by === me : done.has(D.id)); // свой диалог — со своей отметкой или законченный этой страницей; старый вид диалога, который она не вела, — нет
+        const d = Object.assign({}, b.data); d.dialogs = inc.map(D => !D || own(D) || !srvDl(s).some(x => x.id === D.id) ? D : srvDl(s).find(x => x.id === D.id));
+        srvDl(s).forEach(E => { if (!d.dialogs.some(x => x && x.id === E.id)) d.dialogs.push(E); }); /* диалоги, которых у страницы нет (новые, с других устройств), остаются */
+        s.data = d; } s.time = String(b.time || s.time || ''); s.beats[srvMe()] = s.pb = Date.now(); await srvKeep(s); srvShare(s); return send(res, 200, {ok: true}); }
+    if (pth === '/beat') { s.beats[srvMe()] = s.pb = Date.now(); srvTell(s, 'beat', {id: s.id, by: srvMe()}); return send(res, 200, {ok: true}); }
+    if (pth === '/cmd') { const mine = new Set(srvMine(s).map(D => D.id)), L = (s.cmd || []).filter(c => c.c === 'park' || !c.d || mine.has(c.d)); /* «отпустить» — и тот диалог, который у неё уже взяли */ s.cmd = (s.cmd || []).filter(c => !L.includes(c)); return send(res, 200, {cmd: L}); }
+    if (pth === '/wait') { s.wait = String(b.text || '').slice(0, 300); s.asks = b.asks && typeof b.asks === 'object' ? b.asks : {}; return send(res, 200, {ok: true}); }
+    if (pth === '/parked') { s.parked = true; return send(res, 200, {ok: true}); }
+    if (pth === '/done') { const rv = (s.cmd || []).some(c => c.c === 'revive'); s.cmd = (s.cmd || []).filter(c => c.c !== 'revive'); s.done = !rv; s.wait = ''; /* пока закрывалась, сюда перевели ещё работу — подхват откроет снова */ await srvKeep(s); setTimeout(() => srvClose(s.id), 500); return send(res, 200, {ok: true}); }
+    if (pth.startsWith('/act/')) { const a = '/' + pth.slice(5); if (a === '/hello') return send(res, 200, {app: 'agents-helper', version: VERSION, paired: true});
+      if (a.startsWith('/srv/') || a.startsWith('/net') || a.startsWith('/page/') || a.startsWith('/data/') || !H[a]) return send(res, 404, {error: 'нет такого действия'});
+      return send(res, 200, await H[a](b, s.o || 'srv')); }
+  } catch (e) { return send(res, 500, {error: String((e && e.message) || e)}); }
+  return send(res, 404, {error: 'нет такого действия'}); }
+
 // запросы страницы сайта (PORT) — только через интернет-адрес помощника; без Origin с x-dmm-relay — запрос страницы claude.ai через другого помощника (коннектор)
 async function api(req, res, u, origin) {
   if (u.pathname.startsWith('/connector/') || u.pathname.startsWith('/.well-known/')) return mcpHttp(req, res, u);
+  if (u.pathname.startsWith('/srv/') && !viaNet(req) && String(req.headers.host || '') === '127.0.0.1:' + PORT && !req.headers['x-forwarded-host']) return srvLocal(req, res, u); // страница-сервер (решение 23)
   const relay = !origin && req.headers['x-dmm-relay'] === '1';
   if (req.method === 'GET' && !relay && viaNet(req)) { const f = pgFile(u.pathname); if (f) return pgSend(res, f); } // интерфейс DMM с этого помощника — без входа: данные только после пароля сети
   if (relay) origin = MO;
@@ -1946,9 +2122,9 @@ serve(false).listen(PORT, '127.0.0.1', () => {
   tunnel(); setInterval(tunnel, 10000).unref();
   if (!NOUPD && process.env.DMM_WORKER === '1') { setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY || 20000).unref(); setInterval(updCheck, 6 * 3600000).unref(); }
 });
-// проверка обновления: файл помощника из репозитория Helpers; версия новее — сохраняется (только владельцу), проверяется синтаксис;
+// проверка обновления: файл помощника из Releases; версия новее — сохраняется (только владельцу), проверяется синтаксис;
 // нет работы (запросов, заданий, сессий браузера и приложений, запросов разрешения) — выход с кодом 75, обёртка запускает новую
-let updNew = 0;
+let updNew = 0, UPD_W = 0;
 async function updCheck() {
   try {
     if (!updNew) {
@@ -1960,7 +2136,7 @@ async function updCheck() {
       if (!okSyn) { await fs.rm(tmp, {force: true}); console.log('Помощник DMM: скачанная версия ' + v + ' не прошла проверку — не обновляюсь'); return; }
       await fs.rename(tmp, UPD_F); updNew = v; console.log('Помощник DMM: скачана версия ' + v + ', перезапущусь, когда не будет работы');
     }
-    if (INFL || JOBS.size || BR.size || AP.size || pending.size) { setTimeout(updCheck, 60000).unref(); return; }
+    if (INFL || JOBS.size || BR.size || AP.size || pending.size || (SRV_P.size && Date.now() - (UPD_W || (UPD_W = Date.now())) < 3600000)) { setTimeout(updCheck, 60000).unref(); return; } // страница-сервер — до часа (решение 23)
     console.log('Помощник DMM: обновляюсь до версии ' + updNew); process.exit(UPD_CODE);
   } catch (e) { if (process.env.DMM_UPDATE_DEBUG) console.log('обновление: ' + (e && e.message || e)); }
 }
