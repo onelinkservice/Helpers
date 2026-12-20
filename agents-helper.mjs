@@ -35,7 +35,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 14;
+const VERSION = 15;
 const PORT = +opt('port', 47321);
 const ORIGINS = all('origin');
 const ANY = ORIGINS.includes('*'); // «--origin *» — любой сайт: интерфейс открывают где угодно (на ПК из файла, в claude.ai, в ChatGPT); вход — кодом из окна или паролем сети
@@ -373,7 +373,7 @@ const send = (res, code, body, type = 'application/json; charset=utf-8') => { re
 const body = req => new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > 30e6) { bad(new Error('слишком большой запрос')); req.destroy(); } else ch.push(c); });
   req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (e) { bad(new Error('нужен JSON')); } }); req.on('error', bad); });
 const H = {};
-H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), page: pgVer, srv: await srvCan(), net: {id: cfg.net.id, on: netOn()}},
+H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), page: pgVer, srv: await srvCan(), jobs: true, net: {id: cfg.net.id, on: netOn()}},
   await DEVP, {url: NET.url, limits: await LIMP});
 H['/load'] = async () => { want = Date.now(); if (!LD.at) { await tick(); await new Promise(r => setTimeout(r, 700)); await tick(); } return LD; };
 H['/fetch'] = async (b, o) => {
@@ -1819,6 +1819,22 @@ async function win(req, res, u, origin) {
   if (u.pathname === '/tool/del' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); await myDel(String(b.id)); return send(res, 200, {ok: true}); }
   send(res, 404, {error: 'нет такого действия'});
 }
+// ---------- задания (запрос 30, решение 24): действие страницы с id — «взял» сразу, итог отдельно; задание с тем же id не выполняется второй раз;
+// задания и итоги — в памяти 15 минут (после перезапуска их нет)
+const JB = new Map(), JB_NO = p => !H[p] || /^\/(job|srv|net|data|page)\//.test(p) || ['/pair', '/hello', '/info', '/load'].includes(p);
+const jbClean = () => { const t = Date.now(); for (const [k, v] of JB) if (v.state !== 'run' && t - v.end > 900000) JB.delete(k); };
+H['/job/take'] = async (b, o) => { jbClean(); const id = String(b.job || '').slice(0, 80), pth = String(b.path || ''); if (!id) throw new Error('нет id задания');
+  const x = JB.get(id); if (x) return {took: true, state: x.state};
+  if (JB_NO(pth)) throw new Error('нет такого действия: ' + pth);
+  const j = {state: 'run', t: Date.now(), path: pth, w: []}; JB.set(id, j);
+  Promise.resolve().then(() => H[pth](b.body && typeof b.body === 'object' ? b.body : {}, o)).then(r => { j.state = 'done'; j.res = r; }, e => { j.state = 'err'; j.err = String((e && e.message) || e); })
+    .finally(() => { j.end = Date.now(); j.w.splice(0).forEach(f => f()); });
+  return {took: true, state: 'run'}; };
+H['/job/get'] = async b => { const j = JB.get(String(b.job || '')); if (!j) return {state: 'none'};
+  if (j.state === 'run' && +b.wait > 0) await new Promise(res => { const t = setTimeout(res, Math.min(20000, +b.wait)); j.w.push(() => { clearTimeout(t); res(); }); });
+  if (j.stop) return {state: 'err', err: 'остановлено'};
+  return j.state === 'run' ? {state: 'run'} : j.state === 'done' ? {state: 'done', res: j.res} : {state: 'err', err: j.err}; };
+H['/job/stop'] = async b => { const j = JB.get(String(b.job || '')); if (j) j.stop = true; return {ok: !!j}; }; // идущее действие доходит до конца, его итог не отдаётся
 // запрос страницы: o — сайт (через коннектор claude.ai — MO), tok — токен подключения, post — POST; ответ [код, JSON]
 async function apiDo(pth, b, o, tok, post) {
   const paired = !!(tok && ((cfg.tokens[tok] && cfg.tokens[tok].origin === o) || netTokOk(tok, o))); // код подключения или вход в сеть устройств по паролю
@@ -2136,7 +2152,7 @@ async function updCheck() {
       if (!okSyn) { await fs.rm(tmp, {force: true}); console.log('Помощник DMM: скачанная версия ' + v + ' не прошла проверку — не обновляюсь'); return; }
       await fs.rename(tmp, UPD_F); updNew = v; console.log('Помощник DMM: скачана версия ' + v + ', перезапущусь, когда не будет работы');
     }
-    if (INFL || JOBS.size || BR.size || AP.size || pending.size || (SRV_P.size && Date.now() - (UPD_W || (UPD_W = Date.now())) < 3600000)) { setTimeout(updCheck, 60000).unref(); return; } // страница-сервер — до часа (решение 23)
+    if (INFL || JOBS.size || [...JB.values()].some(j => j.state === 'run') || BR.size || AP.size || pending.size || (SRV_P.size && Date.now() - (UPD_W || (UPD_W = Date.now())) < 3600000)) { setTimeout(updCheck, 60000).unref(); return; } // страница-сервер — до часа (решение 23)
     console.log('Помощник DMM: обновляюсь до версии ' + updNew); process.exit(UPD_CODE);
   } catch (e) { if (process.env.DMM_UPDATE_DEBUG) console.log('обновление: ' + (e && e.message || e)); }
 }
