@@ -35,7 +35,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 15;
+const VERSION = 17;
 const PORT = +opt('port', 47321);
 const ORIGINS = all('origin');
 const ANY = ORIGINS.includes('*'); // «--origin *» — любой сайт: интерфейс открывают где угодно (на ПК из файла, в claude.ai, в ChatGPT); вход — кодом из окна или паролем сети
@@ -76,6 +76,7 @@ let cfg = {tokens: {}, rules: []};
 try { cfg = Object.assign(cfg, JSON.parse(await fs.readFile(CFG, 'utf8'))); } catch (e) {}
 const saveCfg = () => fs.writeFile(CFG, JSON.stringify(cfg, null, 1), {mode: 0o600}).catch(() => {});
 if (!cfg.mcpKey) { cfg.mcpKey = crypto.randomBytes(16).toString('hex'); await saveCfg(); } // ключ адреса коннектора claude.ai
+if (!cfg.relayKey) { cfg.relayKey = crypto.randomBytes(32).toString('hex'); await saveCfg(); } // ключ пересылки Cloudflare (запрос 30, решение 25)
 // код подключения: один раз и 10 минут (помощник открыт в интернет — подбирать код некогда); новый — кнопкой в окне
 let code = '', codeTill = 0, fails = 0, lockTill = 0;
 const CODE_MS = 10 * 60000;
@@ -120,15 +121,18 @@ body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans
 button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}</style></head>
 <body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
 <div class="c"><div id="a"></div><div>Код подключения: <b id="c"></b> <span class="m" id="t"></span></div><button id="n">Новый код</button></div>
-<div class="c"><b>Свой постоянный адрес</b><div class="m">Адрес Cloudflare меняется при каждом запуске. Если вы сами направили на этот помощник постоянный адрес https (свой туннель или домен → порт ${PORT} этого устройства), впишите его: устройства сети и страница будут ходить по нему. Пусто — только Cloudflare.</div><div class="t"><span><input id="ow" placeholder="https://…" style="width:100%;box-sizing:border-box"></span><button id="os">Сохранить</button></div><div class="m" id="oe"></div><div class="m" id="lw"></div></div>
+<div class="c"><b>Свой постоянный адрес</b><div class="m">Адрес Cloudflare меняется при каждом запуске. Постоянный адрес — пересылка Cloudflare (бесплатный Worker на workers.dev, код — кнопка «Код пересылки») или свой туннель или домен на порт ${PORT} этого устройства. Впишите его: страница и коннектор claude.ai будут ходить по нему, а по своему туннелю или домену — и устройства сети. Пусто — только Cloudflare.</div><div class="t"><span><input id="ow" placeholder="https://…" style="width:100%;box-sizing:border-box"></span><button id="os">Сохранить</button></div><div class="m" id="oe"></div><div id="rs"></div><button id="rc">Код пересылки</button><div id="rb" hidden><textarea id="rt" readonly rows="8" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea><button id="ry">Скопировать</button> <span class="m" id="re"></span></div><div class="m" id="lw"></div></div>
 <div class="c"><b>Подтверждения</b><div id="md"></div></div>
 <div class="c"><b>Свои инструменты</b><div id="tl"></div><div class="f"><input id="tn" placeholder="Название"><input id="td" placeholder="Описание — что делает"><input id="tf" placeholder="Папка, например /home/me/tools/report"><input id="tm" placeholder="Главный файл, например main.py"><button id="ta" class="y">Добавить</button> <span class="m" id="te"></span></div></div>
 ${lim.length ? '<div class="c"><b>Ограничения на этом устройстве</b><ul>' + lim.map(x => '<li>' + esc(x).replace(/--[a-z-]+/g, '<code>$&</code>') + '</li>').join('') + '</ul></div>' : ''}<div id="l"></div></main>
 <script>const K=${JSON.stringify(KEY)};const l=document.getElementById('l');
 let ln='';async function cd(){try{const j=await (await fetch('/code?key='+K)).json();document.getElementById('c').textContent=j.lock?'подождите минуту':j.code||'—';
 document.getElementById('t').textContent=j.code&&!j.lock?'ещё '+Math.ceil(j.left/60)+' мин':'';const n=j.net,s=JSON.stringify(n);if(s===ln)return;ln=s;const a=document.getElementById('a');a.textContent='';
-if(n.url){const b=document.createElement('b'),c=document.createElement('b');b.textContent=n.url;c.textContent=n.mcp;a.append('Адрес для страницы: ',b,document.createElement('br'),'Коннектор claude.ai: ',c)}else a.append(n.msg);
-const ow=document.getElementById('ow');if(!ow.dataset.set){ow.value=n.own||'';ow.dataset.set='1'}document.getElementById('lw').textContent=n.lan&&n.lan.length?'Домашняя сеть: устройства сети связываются и по '+n.lan.join(', '):''}catch(e){}}cd();setInterval(cd,2000);
+if(n.url){const b=document.createElement('b'),c=document.createElement('b');b.textContent=n.use?n.own:n.url;c.textContent=n.mcp;a.append('Адрес для страницы: ',b,document.createElement('br'));if(n.use){const f=document.createElement('span');f.className='m';f.textContent='Адрес Cloudflare: '+n.url;a.append(f,document.createElement('br'))}a.append('Коннектор claude.ai: ',c,document.createElement('br'),n.chk==='ok'?'Проверка из интернета: адрес работает':n.chk?'Проверка из интернета: '+n.chk+' — страница и коннектор claude.ai сюда не дойдут':'Проверка из интернета: идёт…')}else a.append(n.msg);
+const ow=document.getElementById('ow');if(!ow.dataset.set){ow.value=n.own||'';ow.dataset.set='1'}const rs=document.getElementById('rs');rs.textContent=n.own&&n.relay?(n.rel==='ok'?'Пересылка: адрес помощника передан':'Пересылка: '+(n.rel?n.rel.replace(/^пересылка /,''):'передаю адрес…')):'';if(n.own&&n.ochk){const d=document.createElement('div');d.className='m';d.textContent=n.ochk==='ok'?'Проверка постоянного адреса: работает':'Проверка постоянного адреса: '+n.ochk;rs.append(d)}
+document.getElementById('lw').textContent=n.lan&&n.lan.length?'Домашняя сеть: устройства сети связываются и по '+n.lan.join(', '):''}catch(e){}}cd();setInterval(cd,2000);
+document.getElementById('rc').onclick=async()=>{const b=document.getElementById('rb');b.hidden=!b.hidden;if(!b.hidden&&!document.getElementById('rt').value)document.getElementById('rt').value=await (await fetch('/relay.js?key='+K)).text()};
+document.getElementById('ry').onclick=async()=>{const t=document.getElementById('rt'),e=document.getElementById('re');try{await navigator.clipboard.writeText(t.value);e.textContent='Скопировано'}catch(x){t.focus();t.select();e.textContent=document.execCommand('copy')?'Скопировано':'Выделено — скопируйте вручную'}};
 document.getElementById('os').onclick=async()=>{const e=document.getElementById('oe');try{const r=await fetch('/own',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,url:document.getElementById('ow').value})}),j=await r.json();e.textContent=j.error||(j.own?'Сохранено: '+j.own:'Свой адрес убран')}catch(x){e.textContent='Не сохранено'}};
 async function md(){let j={};try{j=await (await fetch('/mode?key='+K)).json()}catch(e){}const b=document.getElementById('md');b.textContent='';
 [['auto','Выполнять сразу'],['session','Спрашивать для новой сессии'],['action','Спрашивать для каждого действия']].forEach(([v,t])=>{const l=document.createElement('label');l.className='t';const r=document.createElement('input');r.type='radio';r.name='md';r.checked=j.mode===v;
@@ -267,9 +271,9 @@ const DEVP = device(), LIMP = limits();
 // ---------- доступ из интернета: Cloudflare Tunnel (cloudflared) — Windows, macOS, Linux, Android (Termux); без аккаунта, белого IP и лимита трафика.
 // cloudflared помощник ставит сам. Адрес https://….trycloudflare.com меняется при каждом запуске туннеля.
 const CFD_URL = process.env.CFD_URL || 'https://github.com/cloudflare/cloudflared/releases/latest/download/';
-const NET = {st: 'wait', msg: 'Включаю доступ из интернета…', url: '', host: ''};
+const NET = {st: 'wait', msg: 'Включаю доступ из интернета…', url: '', host: '', reg: false, chk: '', err: '', rel: '', ochk: ''};
 const setNet = (st, msg) => { if (NET.st === st && NET.msg === msg) return; Object.assign(NET, {st, msg});
-  if (st !== 'ok') { NET.url = ''; NET.host = ''; } console.log(st === 'ok' ? '\nАдрес для страницы: ' + NET.url + '\nКоннектор claude.ai: ' + NET.url + '/connector/' + cfg.mcpKey + '\n' : 'Интернет: ' + msg); };
+  if (st !== 'ok') { NET.url = ''; NET.host = ''; NET.reg = false; NET.chk = ''; } else setTimeout(() => { relayTell().catch(() => {}); }, 3000).unref(); console.log(st === 'ok' ? '\nАдрес для страницы: ' + NET.url + '\nКоннектор claude.ai: ' + NET.url + '/connector/' + cfg.mcpKey + '\n' : 'Интернет: ' + msg); };
 const TERMUX = process.platform === 'android' || /com\.termux/.test(process.env.PREFIX || '');
 const CFD_OWN = path.join(os.homedir(), '.agents-helper', WIN ? 'cloudflared.exe' : 'cloudflared');
 const CFD = [process.env.CLOUDFLARED, 'cloudflared', CFD_OWN].filter(Boolean).concat(WIN ? [path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'cloudflared', 'cloudflared.exe')] : []);
@@ -294,10 +298,60 @@ async function tunnel() {
   setNet('start', 'Включаю доступ из интернета…');
   let out = ''; const p = cfdP = spawn(bin, ['tunnel', '--no-autoupdate', '--url', 'http://127.0.0.1:' + PORT], {windowsHide: true});
   const on = d => { out = (out + d).slice(-8000); const m = out.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/);
-    if (m && cfdP === p && NET.url !== m[0]) { NET.url = m[0]; NET.host = m[0].slice(8); NET.st = ''; setNet('ok', ''); } };
+    if (m && cfdP === p && NET.url !== m[0]) { NET.url = m[0]; NET.host = m[0].slice(8); NET.st = ''; setNet('ok', ''); }
+    if (cfdP === p && /Registered tunnel connection/.test(String(d))) NET.reg = true; // Cloudflare принял подключение: адрес работает (до этого он только выдан)
+    const er = String(d).split('\n').filter(x => / ERR /.test(x)).pop(); if (er && cfdP === p) NET.err = er.replace(/^\S+\s+ERR\s+/, '').slice(0, 200); };
   p.stdout.on('data', on); p.stderr.on('data', on);
   p.on('error', e => { out += e.message; }); p.on('close', () => { if (cfdP === p) { cfdP = null; setNet('err', 'туннель остановился (' + tail(out) + ') — запускаю снова'); } });
 }
+// проверка из интернета (запрос 9): помощник раз в минуту открывает свой «Адрес для страницы» через интернет (/hello) — в окне видно, доходят ли до него страница и коннектор claude.ai
+async function netCheck() { const u = NET.url; if (!u) return;
+  let t = ''; try { const r = await fetch(u + '/hello', {signal: AbortSignal.timeout(15000)}); const j = await r.json().catch(() => ({})); t = r.ok && j.app === 'agents-helper' ? 'ok' : 'ответ ' + r.status; }
+  catch (e) { t = 'нет ответа' + (NET.err ? ' (cloudflared: ' + NET.err + ')' : NET.reg ? '' : ' (Cloudflare ещё не принял подключение)'); }
+  if (NET.url === u) NET.chk = t; }
+setInterval(() => { netCheck().catch(() => {}); }, 60000).unref(); setTimeout(() => { netCheck().catch(() => {}); }, 20000).unref();
+// пересылка Cloudflare (запрос 30, решение 25): постоянный адрес на workers.dev в аккаунте пользователя; помощник сообщает ей свой текущий адрес Cloudflare.
+// Код пересылки — RELAY_JS (тот же текст, что helper/cloudflare-worker.js): окно помощника показывает его для копирования. Узнанная пересылка помнится (cfg.relay).
+const RELAY_JS = String.raw`// Пересылка DMM (запрос 30, решение 25) — тот же текст, что RELAY_JS в agents-helper.mjs (сверяет tests/helper-relay.test.js): постоянный адрес помощника на workers.dev в своём бесплатном аккаунте Cloudflare.
+// Помощник сам сообщает сюда свой текущий адрес Cloudflare (он меняется при каждом запуске), пересылка отправляет на него все запросы.
+// Нужна привязка хранилища KV с именем переменной DMM. Первый помощник, приславший адрес, становится хозяином пересылки (его ключ запоминается).
+let T = '', TA = 0;
+const J = (s, o) => new Response(JSON.stringify(Object.assign({dmm: 'relay'}, o)), {status: s, headers: {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'}});
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url);
+    if (!env.DMM) return J(500, {error: 'пересылке DMM не подключено хранилище: в настройках Worker добавьте привязку KV с именем переменной DMM'});
+    if (u.pathname === '/__dmm/target') { // помощник сообщает свой текущий адрес
+      if (req.method !== 'POST') return J(405, {error: 'нужен POST'});
+      const b = await req.json().catch(() => ({})), k = String(b.key || ''), t = String(b.url || '').replace(/\/+$/, '');
+      if (!/^[0-9a-f]{64}$/.test(k)) return J(400, {error: 'нет ключа пересылки'});
+      if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(t)) return J(400, {error: 'нужен адрес https://….trycloudflare.com'});
+      const was = await env.DMM.get('key');
+      if (was && was !== k) return J(403, {error: 'пересылка уже занята другим помощником'});
+      if (!was) await env.DMM.put('key', k);
+      if (await env.DMM.get('url') !== t) await env.DMM.put('url', t);
+      T = t; TA = Date.now(); return J(200, {ok: true, v: 1});
+    }
+    if (!T || Date.now() - TA > 60000) { T = await env.DMM.get('url') || ''; TA = Date.now(); } // адрес — в памяти до минуты: меньше чтений хранилища
+    if (!T) return J(503, {error: 'помощник ещё не сообщил пересылке свой адрес'});
+    try { return await fetch(new Request(T + u.pathname + u.search, req)); } // ответ помощника — как есть (и ошибка Cloudflare 530, если его адрес не отвечает)
+    catch (e) { T = ''; return J(502, {error: 'помощник не отвечает: ' + String(e && e.message || e)}); }
+  }
+};
+`;
+const isRelay = () => !!cfg.own && cfg.relay === cfg.own; // в поле «Свой постоянный адрес» — пересылка
+const ownUse = () => !!cfg.own && (!isRelay() || NET.rel === 'ok'); // постоянный адрес отдаётся странице и коннектору (пересылка — только когда приняла адрес)
+async function relayTell() { const o = cfg.own, u = NET.url; if (!o || !u) { NET.rel = ''; NET.ochk = ''; return; }
+  let st = '';
+  try { const r = await fetch(o + '/__dmm/target', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({key: cfg.relayKey, url: u}), signal: AbortSignal.timeout(15000)});
+    const j = await r.json().catch(() => ({}));
+    if (j && j.dmm === 'relay') { if (cfg.relay !== o) { cfg.relay = o; await saveCfg(); } st = r.ok && j.ok ? 'ok' : String(j.error || 'ответ ' + r.status); }
+    else st = cfg.relay === o ? 'пересылка не ответила (ответ ' + r.status + ')' : ''; }
+  catch (e) { st = cfg.relay === o ? 'пересылка не ответила (' + String(e && e.message || e).slice(0, 120) + ')' : ''; }
+  if (cfg.own !== o || NET.url !== u) return; NET.rel = st;
+  let c = ''; try { const r = await fetch(o + '/hello', {signal: AbortSignal.timeout(15000)}); const j = await r.json().catch(() => ({})); c = r.ok && j.app === 'agents-helper' ? 'ok' : 'ответ ' + r.status; } catch (e) { c = 'нет ответа'; }
+  if (cfg.own === o) NET.ochk = c; }
+setInterval(() => { relayTell().catch(() => {}); }, 600000).unref();
 process.on('exit', () => { if (cfdP) cfdP.kill(); });
 ['SIGINT', 'SIGTERM', 'SIGHUP'].forEach(s => process.on(s, () => process.exit(0)));
 // запрос пришёл через интернет-адрес помощника (туннель передаёт его имя в Host)
@@ -1630,10 +1684,10 @@ const netBad = () => { if (++netFails >= 5) { netFails = 0; netLock = Date.now()
 const myName = async () => { const d = await DEVP; return d && d.name ? d.name + (d.user ? ' (' + d.user + ')' : '') : os.hostname(); };
 const netAt = () => { if (NET.url && cfg.net.url !== NET.url) { cfg.net.url = NET.url; cfg.net.urlAt = Date.now(); saveCfg(); } return cfg.net.urlAt || 0; };
 async function netDevs() {
-  const me = {id: cfg.net.id, name: await myName(), url: cfg.own || NET.url, cf: NET.url, me: true, online: !!(NET.url || cfg.own)};
+  const me = {id: cfg.net.id, name: await myName(), url: ownUse() ? cfg.own : NET.url, cf: NET.url, me: true, online: !!(NET.url || cfg.own)};
   return [me].concat(Object.entries(cfg.net.peers || {}).map(([id, p]) => ({id, name: p.name, url: p.own || p.url, cf: p.url, via: VIA[id] || '', online: Date.now() - (SEEN[id] || 0) < 45000})));
 }
-async function netMsg() { return JSON.stringify({id: cfg.net.id, name: await myName(), url: NET.url, at: netAt(), ts: Date.now(), own: cfg.own || '', lan: lanUrls(),
+async function netMsg() { return JSON.stringify({id: cfg.net.id, name: await myName(), url: NET.url, at: netAt(), ts: Date.now(), own: isRelay() ? '' : cfg.own || '', lan: lanUrls(),
   peers: Object.entries(cfg.net.peers || {}).map(([id, p]) => ({id, name: p.name, url: p.url, at: p.at, own: p.own || '', lan: p.lan || []})), gone: cfg.net.gone || {}, dv: dataDv()}); }
 // сообщение устройства сети {m, s}: подпись ключом сети и время (±2 мин); верное — адреса в свой список; direct — от самого устройства (оно в сети)
 function netGot(j, direct) {
@@ -1802,11 +1856,12 @@ async function win(req, res, u, origin) {
   if (u.pathname === '/'&& req.method === 'GET') return send(res, 200, PAGE(await DEVP, await LIMP), 'text/html; charset=utf-8');
   const own = k => k === KEY && (!origin || SELF.includes(origin));
   if (u.pathname === '/code' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
-    const on = codeOn(); return send(res, 200, {code: on ? code : '', left: on ? Math.round((codeTill - Date.now()) / 1000) : 0, lock: Date.now() < lockTill, net: {url: NET.url, msg: NET.msg, mcp: NET.url ? NET.url + '/connector/' + cfg.mcpKey : '', own: cfg.own || '', port: PORT, lan: lanUrls()}}); }
+    const on = codeOn(); return send(res, 200, {code: on ? code : '', left: on ? Math.round((codeTill - Date.now()) / 1000) : 0, lock: Date.now() < lockTill, net: {url: NET.url, msg: NET.msg, chk: NET.chk, reg: NET.reg, mcp: NET.url ? (ownUse() ? cfg.own : NET.url) + '/connector/' + cfg.mcpKey : '', own: cfg.own || '', use: ownUse(), relay: isRelay(), rel: NET.rel, ochk: NET.ochk, port: PORT, lan: lanUrls()}}); }
   // свой постоянный адрес (запрос 30, решение 11): https-адрес, который пользователь сам направил на порт помощника; пусто — убрать
   if (u.pathname === '/own' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
     const v = String(b.url || '').trim().replace(/\/+$/, ''); if (v && !okNet(v)) return send(res, 400, {error: 'нужен адрес https://имя…'});
-    cfg.own = v; await saveCfg(); return send(res, 200, {ok: true, own: v}); }
+    if (cfg.own !== v) { cfg.own = v; if (cfg.relay !== v) cfg.relay = ''; NET.rel = ''; NET.ochk = ''; await saveCfg(); } relayTell().catch(() => {}); return send(res, 200, {ok: true, own: v}); }
+  if (u.pathname === '/relay.js' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, RELAY_JS, 'text/plain; charset=utf-8'); }
   if (u.pathname === '/newcode' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); newCode(); return send(res, 200, {ok: true}); }
   if (u.pathname === '/pending' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
     lastPoll = Date.now(); return send(res, 200, [...pending.values()].map(x => ({id: x.id, origin: x.origin, title: x.title, detail: x.detail, always: !!x.ruleKey}))); }
