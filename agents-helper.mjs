@@ -35,7 +35,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 17;
+const VERSION = 18;
 const PORT = +opt('port', 47321);
 const ORIGINS = all('origin');
 const ANY = ORIGINS.includes('*'); // «--origin *» — любой сайт: интерфейс открывают где угодно (на ПК из файла, в claude.ai, в ChatGPT); вход — кодом из окна или паролем сети
@@ -334,7 +334,9 @@ export default {
     }
     if (!T || Date.now() - TA > 60000) { T = await env.DMM.get('url') || ''; TA = Date.now(); } // адрес — в памяти до минуты: меньше чтений хранилища
     if (!T) return J(503, {error: 'помощник ещё не сообщил пересылке свой адрес'});
-    try { return await fetch(new Request(T + u.pathname + u.search, req)); } // ответ помощника — как есть (и ошибка Cloudflare 530, если его адрес не отвечает)
+    const q = new Request(T + u.pathname + u.search, req);
+    q.headers.set('user-agent', 'DMM-Relay/1'); // своя подпись: Cloudflare на адресах trycloudflare отвечает 403 на подпись claude.ai (Claude-User) как на нейросетевого бота
+    try { return await fetch(q); } // ответ помощника — как есть (и ошибка Cloudflare 530, если его адрес не отвечает)
     catch (e) { T = ''; return J(502, {error: 'помощник не отвечает: ' + String(e && e.message || e)}); }
   }
 };
