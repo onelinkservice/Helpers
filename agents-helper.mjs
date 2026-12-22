@@ -36,7 +36,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 21;
+const VERSION = 22;
 const PORT = +opt('port', 47321);
 const ORIGINS = all('origin');
 const ANY = ORIGINS.includes('*'); // «--origin *» — любой сайт: интерфейс открывают где угодно (на ПК из файла, в claude.ai, в ChatGPT); вход — кодом из окна или паролем сети
@@ -134,6 +134,7 @@ button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--li
 <div id="nh"></div><div id="l"></div>
 <div class="c"><b>Нейросети</b><div class="m">По подписке — программа, в которую вы вошли на этом устройстве; по ключу API — запросы шлёт сам помощник, каждый оплачивается у сервиса. Ключи хранятся только на этом устройстве.</div><div id="ai"></div>
 <div class="f"><b>Другой сервис</b><input id="xn" placeholder="Название, например OpenRouter"><input id="xu" placeholder="Адрес API, например https://openrouter.ai/api/v1"><select id="xf"><option value="openai">Формат API как у OpenAI</option><option value="anthropic">Формат API как у Claude</option></select><input id="xk" type="password" autocomplete="off" placeholder="Ключ API"><button id="xa" class="y">Добавить</button><span class="m" id="xe"></span></div></div>
+<div class="c" id="bc" style="display:none"><b>Браузер для агентов</b><div class="m" id="bm"></div><div id="bl"></div><div id="bv"></div></div>
 <div class="c"><div id="a"></div><div>Код подключения: <b id="c"></b> <span class="m" id="t"></span></div><button id="n">Новый код</button></div>
 <div class="c"><b>Свой постоянный адрес</b><div class="m">Адрес Cloudflare меняется при каждом запуске. Постоянный адрес — пересылка Cloudflare (бесплатный Worker на workers.dev, код — кнопка «Код пересылки») или свой туннель или домен на порт ${PORT} этого устройства. Впишите его: страница и коннектор claude.ai будут ходить по нему, а по своему туннелю или домену — и устройства сети. Пусто — только Cloudflare.</div><div class="t"><span><input id="ow" placeholder="https://…" style="width:100%;box-sizing:border-box"></span><button id="os">Сохранить</button></div><div class="m" id="oe"></div><div id="rs"></div><button id="rc">Код пересылки</button><div id="rb" hidden><textarea id="rt" readonly rows="8" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea><button id="ry">Скопировать</button> <span class="m" id="re"></span></div><div class="m" id="lw"></div></div>
 <div class="c"><b>Подтверждения</b><div id="md"></div></div>
@@ -207,6 +208,24 @@ const row=(kind,title,c)=>{const w=document.createElement('div');w.style.marginT
 document.getElementById('xa').onclick=async()=>{const v=i=>document.getElementById(i).value;const r=await post('/ais/set',{kind:'other',add:true,name:v('xn'),url:v('xu'),fmt:v('xf'),apikey:v('xk')});
 document.getElementById('xe').textContent=r.error||'';if(!r.error){['xn','xu','xk'].forEach(i=>{document.getElementById(i).value=''});ais()}};
 ais();setInterval(async()=>{const st=JSON.stringify(Object.values((await (await fetch('/ais?key='+K)).json()).login||{}).map(x=>[x.st,x.msg,x.url,x.alt,x.code]));if(st!==AIT){if(AIT!==null)ais();AIT=st}},1500);
+/* браузер для агентов (запрос 44): ход установки, сессии; картинка страницы — нажатия и ввод самого пользователя (вход в аккаунт); пока вводит — агент ждёт */
+let BS='',BT=null;const bpost=b=>post('/brin',Object.assign({s:BS},b)).then(r=>{if(r&&r.error)document.getElementById('be').textContent=r.error;setTimeout(bshot,300)});
+async function brs(){let j;try{j=await (await fetch('/brs?key='+K)).json()}catch(e){return}const c=document.getElementById('bc'),m=document.getElementById('bm'),l=document.getElementById('bl'),ch=j.chr||{},L=j.sessions||[];
+if(!j.on&&!L.length){c.style.display='none';return}c.style.display='';
+m.textContent=ch.st==='install'?'Ставится сам: '+ch.msg+(ch.m?' ('+ch.mb+' из '+ch.all+' МБ)':''):ch.st==='error'?'Не поставился: '+ch.err+'. Поставится снова, когда агенту понадобится браузер.':ch.st==='ready'?'Chromium '+ch.ver+' готов. Чтобы самому войти в аккаунт, выберите сессию агента: нажимайте по картинке страницы и печатайте. Пока вы вводите, агент в этой сессии ждёт; «Готово» — отдать агенту.':j.on?'Поставится сам, когда агенту понадобится браузер: около 272 МБ, в том числе по мобильному интернету.':'';
+l.textContent='';L.forEach(x=>{const b=document.createElement('button');b.textContent=x.name+' — '+(x.title||x.url||'пустая страница')+(x.manual?' (вы вводите)':'');if(x.k===BS)b.className='y';b.onclick=()=>{BS=BS===x.k?'':x.k;brs();bshow()};l.append(b)});
+if(BS&&!L.some(x=>x.k===BS)){BS='';bshow()}}
+function bshow(){const v=document.getElementById('bv');if(!BS){v.textContent='';clearInterval(BT);BT=null;return}
+if(!document.getElementById('bi')){const im=document.createElement('img');im.id='bi';im.style.cssText='width:100%;margin-top:8px;border:1px solid var(--line);border-radius:8px;touch-action:manipulation';
+im.onclick=e=>{const r=im.getBoundingClientRect(),w=+im.dataset.w||r.width,h=+im.dataset.h||r.height;bpost({a:'tap',x:Math.round((e.clientX-r.left)/r.width*w),y:Math.round((e.clientY-r.top)/r.height*h)})};
+const f=document.createElement('div');f.className='f';const t=document.createElement('input');t.id='bt';t.type='password';t.placeholder='Текст — в поле страницы, где курсор (скрыт)';t.autocomplete='new-password';
+const go=(l,o)=>{const b=document.createElement('button');b.textContent=l;b.onclick=o;return b},row=document.createElement('div');
+row.append(go('Напечатать',()=>{bpost({a:'text',t:t.value});t.value=''}),go('Показать текст',()=>{t.type=t.type==='password'?'text':'password'}),go('Enter',()=>bpost({a:'key',k:'Enter'})),go('Стереть',()=>bpost({a:'key',k:'Backspace'})),go('Tab',()=>bpost({a:'key',k:'Tab'})),go('Назад',()=>bpost({a:'back'})),go('Вверх',()=>bpost({a:'scroll',dy:-400})),go('Вниз',()=>bpost({a:'scroll',dy:400})),go('Готово',()=>bpost({a:'done'})));
+const u=document.createElement('input');u.placeholder='Адрес страницы, например https://…';const e=document.createElement('div');e.id='be';e.className='m';
+f.append(t,row,u,go('Открыть адрес',()=>{bpost({a:'go',url:u.value})}),e);v.append(im,f)}
+if(!BT)BT=setInterval(bshot,1000);bshot()}
+async function bshot(){if(document.hidden||!BS)return;let j;try{j=await (await fetch('/brshot?key='+K+'&s='+encodeURIComponent(BS))).json()}catch(e){return}const im=document.getElementById('bi');if(!j.jpg||!im)return;im.src='data:image/jpeg;base64,'+j.jpg;im.dataset.w=j.w;im.dataset.h=j.h}
+brs();setInterval(brs,3000);
 tls();tick();setInterval(tick,1000)</script></body></html>`;
 
 // ---------- утилиты
@@ -629,23 +648,27 @@ function tarAll(t) {
   return m;
 }
 const aGet = async (u, max) => { const r = await fetch(u, {signal: AbortSignal.timeout(120000)}); if (!r.ok) throw new Error(new URL(u).host + ': ' + r.status); const b = Buffer.from(await r.arrayBuffer()); if (b.length > (max || 64e6)) throw new Error('слишком большой файл'); return b; };
-// загрузчик musl: APKINDEX с подписью ключом Alpine → пакет musl по sha1 управляющей части → данные по sha256 из .PKGINFO
-async function muslGet(get = aGet, keys = ALPK, to = path.join(path.dirname(os.homedir()), 'l')) {
+// пакет Alpine aarch64: APKINDEX с подписью ключом Alpine → пакет по sha1 управляющей части → данные по sha256 из .PKGINFO; → {V, files: имя → содержимое}
+async function alpGet(name, get = aGet, keys = ALPK) {
   const B = 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/main/aarch64/', idx = await get(B + 'APKINDEX.tar.gz', 8e6), pi = gzParts(idx);
   if (pi.length < 2) throw new Error('Alpine: неожиданный формат списка пакетов');
   const sg = Object.entries(tarAll(zlib.gunzipSync(idx.subarray(...pi[0])))).find(([n]) => /^\.SIGN\.RSA(256)?\./.test(n));
   const kn = sg && sg[0].replace(/^\.SIGN\.RSA(256)?\./, ''), alg = sg && /^\.SIGN\.RSA256\./.test(sg[0]) ? 'sha256' : 'sha1';
   if (!sg || !keys[kn] || !crypto.verify(alg, idx.subarray(pi[0][1]), keys[kn], sg[1])) throw new Error('Alpine: подпись списка пакетов не сошлась');
-  const ix = (tarAll(zlib.gunzipSync(idx.subarray(pi[0][1]))).APKINDEX || '').toString(), bl = ix.split('\n\n').map(x => Object.fromEntries(x.split('\n').map(l => [l.slice(0, 1), l.slice(2)]))).find(x => x.P === 'musl');
-  if (!bl || !/^Q1/.test(bl.C || '')) throw new Error('Alpine: нет musl в списке');
-  const apk = await get(B + 'musl-' + bl.V + '.apk', 8e6), pa = gzParts(apk);
-  if (pa.length < 3 || crypto.createHash('sha1').update(apk.subarray(...pa[1])).digest('base64') !== bl.C.slice(2)) throw new Error('Alpine: пакет musl не сошёлся со списком');
+  const ix = (tarAll(zlib.gunzipSync(idx.subarray(pi[0][1]))).APKINDEX || '').toString(), bl = ix.split('\n\n').map(x => Object.fromEntries(x.split('\n').map(l => [l.slice(0, 1), l.slice(2)]))).find(x => x.P === name);
+  if (!bl || !/^Q1/.test(bl.C || '')) throw new Error('Alpine: нет ' + name + ' в списке');
+  const apk = await get(B + name + '-' + bl.V + '.apk', 8e6), pa = gzParts(apk);
+  if (pa.length < 3 || crypto.createHash('sha1').update(apk.subarray(...pa[1])).digest('base64') !== bl.C.slice(2)) throw new Error('Alpine: пакет ' + name + ' не сошёлся со списком');
   const dh = (/^datahash = ([0-9a-f]{64})$/m.exec((tarAll(zlib.gunzipSync(apk.subarray(...pa[1])))['.PKGINFO'] || '').toString()) || [])[1];
-  if (!dh || crypto.createHash('sha256').update(apk.subarray(pa[2][0])).digest('hex') !== dh) throw new Error('Alpine: данные пакета musl не сошлись');
-  const so = tarAll(zlib.gunzipSync(apk.subarray(pa[2][0])))['lib/ld-musl-aarch64.so.1']; if (!so) throw new Error('Alpine: нет загрузчика в пакете musl');
+  if (!dh || crypto.createHash('sha256').update(apk.subarray(pa[2][0])).digest('hex') !== dh) throw new Error('Alpine: данные пакета ' + name + ' не сошлись');
+  return {V: bl.V, files: tarAll(zlib.gunzipSync(apk.subarray(pa[2][0])))};
+}
+// загрузчик musl (пакет musl Alpine)
+async function muslGet(get = aGet, keys = ALPK, to = path.join(path.dirname(os.homedir()), 'l')) {
+  const {V, files} = await alpGet('musl', get, keys), so = files['lib/ld-musl-aarch64.so.1']; if (!so) throw new Error('Alpine: нет загрузчика в пакете musl');
   await fs.writeFile(to, so, {mode: 0o755});
   if (to === path.join(path.dirname(os.homedir()), 'l') && await fs.realpath(LDP).catch(() => '') !== await fs.realpath(to)) throw new Error('загрузчик musl: путь ' + LDP + ' не ведёт в папку DMM Helper (второй профиль Android?)');
-  return bl.V;
+  return V;
 }
 // пакет npm: метаданные → tgz с проверкой sha512 → нужный файл
 async function npmGet(meta, want, to, say) {
@@ -913,14 +936,17 @@ async function brList() {
   if (MAC) for (const d of ['/Applications', path.join(os.homedir(), 'Applications')]) for (const [n, a] of M) { const x = path.join(d, a + '.app', 'Contents', 'MacOS', a); if (await exists(x)) add(n, x); }
   if (!WIN && !MAC) for (const [n, c] of X) { const w = lines(await sh('which', [c]))[0]; if (w) add(n, w); }
   if (CFT_PF && !TERMUX) add('Chrome for Testing', CFT_BIN(CFT_OWN));
+  if (TXON) out.unshift({name: 'Chromium', bin: txBin(), tx: true}); // DMM Helper — свой Chromium Termux (запрос 44)
   return out;
 }
 async function brBin(name) {
   const L = await brList(), w = String(name || '').trim().toLowerCase();
   const f = w ? L.find(x => x.name.toLowerCase() === w) || L.find(x => x.name.toLowerCase().includes(w)) : L[0];
   if (w && !f) throw new Error('браузера «' + name + '» на устройстве нет; есть: ' + (L.map(x => x.name).join(', ') || 'никакого'));
+  if (f && f.tx) return chrBin(); // ставится сам, в фоне
   if (f && (f.name !== 'Chrome for Testing' || await exists(f.bin))) return f;
-  if (TERMUX || !CFT_PF) throw new Error('на этом устройстве браузер не поддерживается: нужен компьютер с Windows, macOS или Linux');
+  if (TXON) return chrBin(); // DMM Helper: свой Chromium (запрос 44, решение 1)
+  if (TERMUX || !CFT_PF) throw new Error('на этом устройстве браузер не поддерживается: нужен компьютер с Windows, macOS или Linux или DMM Helper на Android');
   return cftP || (cftP = (async () => { // нет браузера — поставить Chrome for Testing в ~/.agents-helper/chrome
     console.log('Скачиваю браузер (Chrome for Testing)…');
     const j = await (await get(CFT_JSON)).json(), d = ((((j.channels || {}).Stable || {}).downloads || {}).chrome || []).find(x => x.platform === CFT_PF);
@@ -943,7 +969,8 @@ const cdp = url => new Promise((ok, bad) => {
 });
 // сессия — свой процесс браузера; закрыли окно или браузер не через помощника — сессия остаётся с причиной (dead): следующее действие вернёт её как ошибку
 async function brStart(id, o, name) {
-  const B = await brBin(name), dir = path.join(BR_DIR, crypto.createHash('sha1').update(o + '|' + id).digest('hex').slice(0, 16));
+  const B = await brBin(name); if (B.tx) return brStartTx(id, o, B);
+  const dir = path.join(BR_DIR, crypto.createHash('sha1').update(o + '|' + id).digest('hex').slice(0, 16));
   await fs.rm(dir, {recursive: true, force: true}); await fs.mkdir(dir, {recursive: true});
   const head = process.env.BROWSER_HEADLESS === '1' || (!WIN && !MAC && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY);
   const p = spawn(B.bin, ['--remote-debugging-port=0', '--user-data-dir=' + dir, '--no-first-run', '--no-default-browser-check', '--disable-features=Translate']
@@ -961,6 +988,175 @@ async function brStart(id, o, name) {
   return s;
 }
 const brEnd = async s => { s.end = true; try { await s.c.send('Browser.close', {}, 3000); } catch (e) {} try { s.p.kill(); } catch (e) {} };
+// ---------- браузер для агентов в DMM Helper (запрос 44, решение 1): Chromium, собранный проектом Termux под Android (bionic), ставит сам помощник —
+// пакеты Termux (chromium и зависимости) с продолжением после обрыва и проверкой sha256, распаковка потоком в свою папку (xz — busybox из Alpine);
+// запуск headless_shell без экрана, управление — протоколом DevTools через канал (--remote-debugging-pipe), без порта.
+// Для проверки на компьютере: DMM_TX_DIR (папка), DMM_TX_REPOS (JSON [[адрес, набор]]), DMM_UNXZ (команда распаковки xz)
+const TXD = process.env.DMM_TX_DIR || path.join(os.homedir(), '.agents-helper', 'tx'), TXON = DMMAPP || !!process.env.DMM_TX_DIR;
+const TXREPOS = (() => { try { return JSON.parse(process.env.DMM_TX_REPOS || ''); } catch (e) { return [['https://packages-cf.termux.dev/apt/termux-main/', 'stable'], ['https://packages-cf.termux.dev/apt/termux-x11/', 'x11']]; } })();
+const TXPFX = 'data/data/com.termux/files/usr/', TXSKIP = new Set(['termux-tools', 'termux-keyring', 'termux-am', 'termux-exec', 'dash', 'bash', 'coreutils', 'dpkg', 'apt',
+  'adwaita-icon-theme', 'hicolor-icon-theme', 'shared-mime-info', 'desktop-file-utils', 'gsettings-desktop-schemas', 'xkeyboard-config', 'ttf-dejavu', 'fontconfig-utils', 'update-info-dir']);
+const CHR = {st: 'none', msg: '', n: 0, m: 0, mb: 0, all: 0, err: ''}; let chrP = null;
+const txLog = t => { CHR.msg = t; console.log('Браузер для агентов: ' + t); };
+const txRoot = () => path.join(TXD, 'usr'), txBin = () => path.join(txRoot(), 'lib', 'chromium', 'headless_shell');
+// распаковка xz: busybox из Alpine (пакет busybox-static, подпись списка и sha256 — как у загрузчика musl)
+async function unxzCmd() {
+  if (process.env.DMM_UNXZ) return [process.env.DMM_UNXZ, ['-dc']];
+  if (UNXZ) return UNXZ;
+  const f = path.join(AIDIR, 'busybox');
+  if (!await exists(f)) { txLog('ставлю распаковщик (busybox, Alpine Linux)…'); const {files: fl} = await alpGet('busybox-static'); const b = fl['bin/busybox.static'] || fl['bin/busybox'];
+    if (!b) throw new Error('Alpine: в busybox-static нет bin/busybox.static'); await fs.mkdir(AIDIR, {recursive: true}); await fs.writeFile(f + '.new', b, {mode: 0o755}); await fs.rename(f + '.new', f); }
+  const ls = await new Promise(ok => execFile(f, ['--list'], (e, o) => ok(e ? '' : String(o))));
+  if (ls.split(/\s+/).includes('unxz')) return UNXZ = [f, ['unxz', '-c']];
+  // в busybox нет unxz — xz из Alpine (пакеты xz и xz-libs) с загрузчиком musl, как у Claude Code (решение 7 запроса 33)
+  txLog('в busybox нет unxz — ставлю xz (Alpine Linux)…'); const x = path.join(AIDIR, 'xz'), xl = path.join(AIDIR, 'xzlib');
+  if (!await exists(path.join(path.dirname(os.homedir()), 'l'))) await muslGet();
+  const {files: a} = await alpGet('xz'), {files: b} = await alpGet('xz-libs'), xb = a['usr/bin/xz'], lb = Object.entries(b).find(([n]) => /liblzma\.so\.5(\.[\d.]+)?$/.test(n));
+  if (!xb || !lb) throw new Error('Alpine: в пакетах xz нет usr/bin/xz или liblzma');
+  await fs.mkdir(xl, {recursive: true}); await fs.writeFile(path.join(xl, 'liblzma.so.5'), lb[1]); await fs.writeFile(x + '.new', xb, {mode: 0o755}); await interp(x + '.new', LDP); await fs.rename(x + '.new', x);
+  return UNXZ = [x, ['-dc'], {LD_LIBRARY_PATH: xl}];
+}
+let UNXZ = null;
+// поток в unxz → поток распакованного (ошибка распаковщика — ошибкой)
+async function unxzSpawn() { const [c, a, e] = await unxzCmd(); const p = spawn(c, a, {stdio: ['pipe', 'pipe', 'pipe'], env: Object.assign({}, process.env, e || {})}); let er = ''; p.stderr.on('data', d => { er = (er + d).slice(-400); });
+  p.stdin.on('error', () => {}); // распаковщик вышел раньше — ошибка придёт из done, помощник не падает
+  p.done = new Promise((ok, bad) => { p.on('error', e => bad(new Error('распаковщик xz: ' + e.message))); p.on('close', k => k === 0 ? ok() : bad(new Error('распаковщик xz: код ' + k + (er ? ': ' + er.trim() : '') + (/applet not found|unknown/i.test(er) ? ' (в busybox нет unxz)' : '')))); }); return p; }
+async function unxzBuf(b) { const p = await unxzSpawn(), ch = []; p.stdout.on('data', d => ch.push(d)); p.stdin.end(b); await p.done; return Buffer.concat(ch); }
+// обрыв связи — повтор до 8 раз с паузой 3, 6, 12… с (не больше 60)
+async function txRetry(what, f) { for (let a = 1; ; a++) { try { return await f(); } catch (e) { if (a >= 8 || e.final) throw e; const w = Math.min(60, 3 * 2 ** (a - 1)); txLog('обрыв (' + (e.message || e) + '), ' + what + ' — повтор ' + (a + 1) + ' из 8 через ' + w + ' с'); await wait(w * 1000); } } }
+const txGet = (u, max) => txRetry(u.split('/').pop(), async () => { const r = await fetch(u, {signal: AbortSignal.timeout(120000)}); if (!r.ok) throw Object.assign(new Error(new URL(u).host + ': ' + r.status), {final: r.status === 404}); const b = Buffer.from(await r.arrayBuffer()); if (b.length > max) throw Object.assign(new Error('слишком большой ответ'), {final: true}); return b; });
+// скачать с продолжением: часть уже в файле — запрос Range с того места; готовый — проверка sha256 целиком
+async function txDl(u, to, sha, size, onMb) {
+  const nm = u.split('/').pop();
+  await txRetry(nm, async () => {
+    let have = 0; try { have = (await fs.stat(to)).size; } catch (e) {} if (size && have === size) return; if (size && have > size) { await fs.rm(to, {force: true}); have = 0; }
+    const r = await fetch(u, {headers: have ? {range: 'bytes=' + have + '-'} : {}, signal: AbortSignal.timeout(3600000)});
+    if (r.status === 416 && have) return; if (r.status !== 200 && r.status !== 206) throw Object.assign(new Error(nm + ': ' + r.status), {final: r.status === 404});
+    const app = r.status === 206, w = fsSync.createWriteStream(to, {flags: app ? 'a' : 'w'}); let n = app ? have : 0, we = null; w.on('error', e => { we = e; });
+    const disk = () => { if (we) throw Object.assign(new Error('запись на диск: ' + we.message + (we.code === 'ENOSPC' ? ' (нет места на телефоне)' : '')), {final: true}); };
+    try { for await (const c of r.body) { disk(); n += c.length; if (onMb) onMb(c.length); if (!w.write(c)) await new Promise(k => { w.once('drain', k); w.once('error', k); }); } } finally { if (!we) await new Promise(k => { w.end(k); w.once('error', k); }); } disk();
+    if (size && n < size) throw new Error('пришло ' + Math.round(n / 1024) + ' из ' + Math.round(size / 1024) + ' КБ');
+  });
+  const h = crypto.createHash('sha256'); for await (const c of fsSync.createReadStream(to)) h.update(c);
+  if (h.digest('hex') !== sha) { await fs.rm(to, {force: true}); throw Object.assign(new Error(nm + ': sha256 не совпал со списком пакетов'), {final: true}); }
+}
+// список пакетов Debian/Termux: имя → поля
+function txPkgs(t) { const P = {}; for (const bl of t.split('\n\n')) { const m = {}; for (const l of bl.split('\n')) { if (!l || l[0] === ' ') continue; const i = l.indexOf(':'); if (i > 0) m[l.slice(0, i)] = l.slice(i + 1).trim(); } if (m.Package) P[m.Package] = m; } return P; }
+// зависимости chromium по цепочке (альтернативы «a | b» — первая, что есть; пропуски — TXSKIP)
+function txResolve(P, roots) {
+  const prov = {}; for (const [k, m] of Object.entries(P)) for (const x of String(m.Provides || '').split(',')) { const n = x.trim().split(/[ (]/)[0]; if (n && !prov[n]) prov[n] = k; }
+  const out = [], seen = new Set(), q = [...roots], miss = new Set();
+  while (q.length) { const n = q.shift(); if (seen.has(n)) continue; seen.add(n); const r = P[n] ? n : prov[n]; if (!r) { miss.add(n); continue; } if (r !== n) { if (seen.has(r)) continue; seen.add(r); } out.push(r);
+    for (const k of ['Pre-Depends', 'Depends']) for (const alt of String(P[r][k] || '').split(',').filter(x => x.trim())) {
+      const pick = alt.split('|').map(a => a.trim().split(/[ (:]/)[0]).find(a => P[a] || prov[a]); if (!pick) { miss.add(alt.trim()); continue; } if (!TXSKIP.has(pick)) q.push(pick); } }
+  return {list: out, miss: [...miss]};
+}
+// .deb: член data.tar.xz → поток → tar потоком в свою папку (всё из data/data/com.termux/files/usr/; абсолютные ссылки — на неё; жёсткие — копией)
+async function txDeb(deb, to) {
+  const fh = await fs.open(deb, 'r'); let off = 8, mem = null;
+  try { const g = Buffer.alloc(8); await fh.read(g, 0, 8, 0); if (g.toString('latin1') !== '!<arch>\n') throw new Error(path.basename(deb) + ': не .deb');
+    const st = await fh.stat(), h = Buffer.alloc(60);
+    while (off + 60 <= st.size) { await fh.read(h, 0, 60, off); const nm = h.toString('latin1', 0, 16).trim().replace(/\/$/, ''), sz = parseInt(h.toString('latin1', 48, 58).trim(), 10);
+      if (nm.startsWith('data.tar')) { if (nm !== 'data.tar.xz') throw new Error(path.basename(deb) + ': ' + nm + ' — не xz'); mem = {s: off + 60, e: off + 60 + sz - 1}; break; }
+      off += 60 + sz + (sz & 1); } } finally { await fh.close(); }
+  if (!mem) throw new Error(path.basename(deb) + ': нет data.tar');
+  const p = await unxzSpawn(), rs = fsSync.createReadStream(deb, {start: mem.s, end: mem.e}); rs.on('error', () => p.stdin.destroy()); rs.pipe(p.stdin); p.on('close', () => rs.destroy());
+  const [n] = await Promise.all([txTar(p.stdout, to), p.done]); return n;
+}
+async function txTar(src, to) {
+  const base = path.resolve(to), hard = []; let buf = Buffer.alloc(0), n = 0, cur = null, left = 0, pad = 0, ln = null, ll = null, ext = null, extBuf = null;
+  const safe = rel => { const f = path.resolve(base, rel); if (f !== base && !f.startsWith(base + path.sep)) throw new Error('пакет: путь вне папки'); return f; };
+  let we = null; const disk = () => { if (we) throw new Error('запись на диск: ' + we.message + (we.code === 'ENOSPC' ? ' (нет места на телефоне)' : '')); };
+  const rb = await fs.realpath(base), inside = async f => { const d = await fs.realpath(path.dirname(f)); if (d !== rb && !d.startsWith(rb + path.sep)) throw new Error('пакет: путь через ссылку вне папки'); };
+  const str = (b, a, z) => { let e = a; while (e < a + z && b[e]) e++; return b.toString('utf8', a, e); };
+  for await (const ch of src) { buf = buf.length ? Buffer.concat([buf, ch]) : ch;
+    for (;;) {
+      if (left > 0) { const k = Math.min(left, buf.length); if (!k) break; const part = buf.subarray(0, k); buf = buf.subarray(k); left -= k;
+        if (cur) { disk(); if (!cur.write(part)) await new Promise(r => { cur.once('drain', r); cur.once('error', r); }); disk(); } else if (extBuf) extBuf.push(part);
+        if (left) break; if (cur) { const w = cur; cur = null; await new Promise(r => { w.end(r); w.once('error', r); }); disk(); } if (extBuf) { const d = Buffer.concat(extBuf); extBuf = null;
+          if (ext === 'L') ln = str(d, 0, d.length); else if (ext === 'K') ll = str(d, 0, d.length); else for (const l of d.toString('utf8').split('\n')) { const m = /^\d+ (path|linkpath)=(.*)$/.exec(l); if (m) { if (m[1] === 'path') ln = m[2]; else ll = m[2]; } } }
+        continue; }
+      if (pad > 0) { const k = Math.min(pad, buf.length); buf = buf.subarray(k); pad -= k; if (pad) break; continue; }
+      if (buf.length < 512) break; const h = buf.subarray(0, 512); buf = buf.subarray(512); if (!h[0]) continue;
+      const t = String.fromCharCode(h[156] || 48), size = parseInt(str(h, 124, 12).trim() || '0', 8) || 0, mode = parseInt(str(h, 100, 8).trim() || '644', 8);
+      const pre = str(h, 345, 155); let name = ln != null ? ln : (pre ? pre + '/' : '') + str(h, 0, 100), link = ll != null ? ll : str(h, 157, 100); ln = ll = null;
+      left = size; pad = Math.ceil(size / 512) * 512 - size;
+      if ('LKx'.includes(t)) { ext = t; extBuf = []; if (!size) { extBuf = null; } continue; }
+      name = name.replace(/^\.\//, ''); if (!name.startsWith(TXPFX)) { continue; } const rel = name.slice(TXPFX.length); if (!rel) continue; const f = safe(rel);
+      if (t === '5') { await fs.mkdir(f, {recursive: true}); continue; }
+      await fs.mkdir(path.dirname(f), {recursive: true}); await inside(f);
+      if (t === '2') { const L = link.startsWith('/' + TXPFX) ? path.join(base, link.slice(TXPFX.length + 1)) : link; await fs.rm(f, {force: true}); await fs.symlink(L, f); n++; continue; }
+      if (t === '1') { const L = link.replace(/^\.?\//, ''); if (L.startsWith(TXPFX)) hard.push([safe(L.slice(TXPFX.length)), f]); n++; continue; }
+      if (t === '0' || t === '\0') { await fs.rm(f, {force: true}); cur = fsSync.createWriteStream(f, {mode: mode & 0o111 ? 0o755 : 0o644}); cur.on('error', e => { we = we || e; }); n++; if (!size) { const w = cur; cur = null; await new Promise(r => { w.end(r); w.once('error', r); }); disk(); } continue; }
+    } }
+  for (const [a, b] of hard) await fs.copyFile(a, b); // нет файла, на который жёсткая ссылка, — ошибка установки
+  return n;
+}
+// поставить: списки, зависимости, скачивание всех пакетов (готовые — не заново), распаковка, пробный запуск, уборка лишнего
+async function chrInstall() {
+  CHR.st = 'install'; CHR.err = ''; const dd = path.join(TXD, 'debs'); await fs.mkdir(dd, {recursive: true}); await fs.rm(path.join(TXD, 'ok'), {force: true}); // полураспакованный — не готов
+  const P = {};
+  for (const [u, rel] of TXREPOS) { txLog('список пакетов ' + rel + '…');
+    const ir = (await txGet(u + 'dists/' + rel + '/InRelease', 4e6)).toString(), sha = {}; let inS = false;
+    for (const l of ir.split('\n')) { if (/^SHA256:/.test(l)) { inS = true; continue; } if (inS && !/^ /.test(l)) inS = false; if (inS) { const f = l.trim().split(/\s+/); if (f.length === 3) sha[f[2]] = f[0]; } }
+    const px = 'main/binary-aarch64/Packages.xz'; if (!sha[px]) throw new Error(rel + ': в InRelease нет ' + px);
+    const xb = await txGet(u + 'dists/' + rel + '/' + px, 64e6); if (crypto.createHash('sha256').update(xb).digest('hex') !== sha[px]) throw new Error(rel + ': список пакетов не совпал с InRelease (sha256)');
+    const m = txPkgs((await unxzBuf(xb)).toString()); for (const [k, v] of Object.entries(m)) { v._repo = u; if (!P[k]) P[k] = v; } }
+  if (!P.chromium) throw new Error('в Termux нет пакета chromium');
+  const {list} = txResolve(P, ['chromium']); CHR.m = list.length; CHR.all = list.reduce((a, k) => a + (+P[k].Size || 0), 0); CHR.mb = 0;
+  txLog('нужно пакетов ' + list.length + ', всего ' + Math.round(CHR.all / 1048576) + ' МБ (chromium ' + P.chromium.Version + ')');
+  for (let i = 0; i < list.length; i++) { const k = list[i], m = P[k]; CHR.n = i + 1; txLog('скачиваю: пакет ' + (i + 1) + ' из ' + list.length + ' — ' + k);
+    await txDl(m._repo + m.Filename, path.join(dd, k + '.deb'), m.SHA256, +m.Size || 0, b => { CHR.mb += b; }); }
+  const root = txRoot(); await fs.rm(root, {recursive: true, force: true}); await fs.mkdir(root, {recursive: true});
+  for (let i = 0; i < list.length; i++) { CHR.n = i + 1; txLog('распаковываю: пакет ' + (i + 1) + ' из ' + list.length + ' — ' + list[i]); await txDeb(path.join(dd, list[i] + '.deb'), root); }
+  txLog('пробный запуск…'); const t = await brStartTx('dmm-check', 'self', {name: 'Chromium', bin: txBin(), tx: true}); try { await t.c.send('Browser.getVersion', {}, 30000); } finally { await brEnd(t); }
+  // удалось — убрать кэш и то, что браузеру точно не нужно (.so не трогаются: браузер может подгрузить их позже)
+  await fs.rm(dd, {recursive: true, force: true});
+  for (const d of ['include', 'share/doc', 'share/man', 'share/info', 'lib/pkgconfig', 'lib/cmake']) await fs.rm(path.join(root, d), {recursive: true, force: true});
+  for (const f of await fs.readdir(path.join(root, 'lib')).catch(() => [])) if (/^python\d/.test(f) || /\.a$/.test(f)) await fs.rm(path.join(root, 'lib', f), {recursive: true, force: true});
+  await fs.writeFile(path.join(TXD, 'ok'), P.chromium.Version); CHR.st = 'ready'; CHR.ver = P.chromium.Version; txLog('готов: Chromium ' + P.chromium.Version);
+}
+const chrReady = async () => { if (CHR.st === 'ready') return true; if (chrP) return false; if (await exists(path.join(TXD, 'ok')) && await exists(txBin())) { CHR.st = 'ready'; CHR.ver = (await fs.readFile(path.join(TXD, 'ok'), 'utf8')).trim(); return true; } return false; };
+// браузер для сессии: готов — он; нет — установка в фоне, агенту — понятный ответ
+async function chrBin() {
+  if (DMMAPP && APKV < 5) throw new Error('браузер для агентов нужен DMM Helper сборки 5 или новее: обновите DMM Helper');
+  if (await chrReady()) return {name: 'Chromium', bin: txBin(), tx: true};
+  if (!chrP) chrP = chrInstall().catch(e => { CHR.st = 'error'; CHR.err = String((e && e.message) || e); txLog('ошибка: ' + CHR.err); }).finally(() => { chrP = null; });
+  throw new Error('браузер для агентов ставится в фоне (' + (CHR.m ? 'пакет ' + CHR.n + ' из ' + CHR.m + ', ' + Math.round(CHR.mb / 1048576) + ' из ' + Math.round(CHR.all / 1048576) + ' МБ' : CHR.msg || 'начало') + '); ход — в окне помощника. Повторите через несколько минут');
+}
+// DevTools через канал: сообщения JSON, каждое — с нулевым байтом в конце; команды вкладки — с sessionId
+function cdpPipe(p) {
+  const c = {n: 0, cb: new Map(), ev: new Map(), sid: ''}; let buf = '';
+  p.stdio[4].on('data', d => { buf += d.toString('utf8'); let i; while ((i = buf.indexOf('\0')) >= 0) { const m = buf.slice(0, i); buf = buf.slice(i + 1); let j; try { j = JSON.parse(m); } catch (e) { continue; }
+    if (j.id) { const f = c.cb.get(j.id); if (f) { c.cb.delete(j.id); j.error ? f.bad(new Error(j.error.message)) : f.ok(j.result); } } else (c.ev.get(j.method) || []).forEach(f => f(j.params)); } });
+  const end = () => { if (c.closed) return; c.closed = true; c.cb.forEach(f => f.bad(new Error('браузер закрыт'))); c.cb.clear(); (c.onclose || (() => {}))(); };
+  p.stdio[4].on('close', end); p.stdio[4].on('error', end); p.stdio[3].on('error', () => {});
+  c.raw = (method, params = {}, t = 30000, sessionId) => new Promise((ok, bad) => { if (c.closed) return bad(new Error('браузер закрыт')); const id = ++c.n; c.cb.set(id, {ok, bad});
+    p.stdio[3].write(JSON.stringify(sessionId ? {id, method, params, sessionId} : {id, method, params}) + '\0');
+    setTimeout(() => { if (c.cb.has(id)) { c.cb.delete(id); bad(new Error('браузер не ответил')); } }, t); });
+  c.send = (method, params = {}, t = 30000) => c.raw(method, params, t, /^(Browser|Target)\./.test(method) ? '' : c.sid);
+  c.close = () => { try { p.stdio[3].end(); } catch (e) {} };
+  return c;
+}
+async function brStartTx(id, o, B) {
+  const dir = path.join(BR_DIR, crypto.createHash('sha1').update(o + '|' + id).digest('hex').slice(0, 16)), root = txRoot(), tmp = path.join(dir, 'tmp');
+  await fs.rm(dir, {recursive: true, force: true}); await fs.mkdir(tmp, {recursive: true});
+  const fc = path.join(dir, 'fonts.conf'); await fs.writeFile(fc, '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>/system/fonts</dir><dir>/product/fonts</dir>' + (DMMAPP ? '' : '<dir>/usr/share/fonts</dir>') + '<cachedir>' + path.join(dir, 'fc') + '</cachedir></fontconfig>');
+  const env = Object.assign({}, process.env, {LD_LIBRARY_PATH: path.join(root, 'lib') + ':' + path.dirname(B.bin), PREFIX: root, HOME: dir, TMPDIR: tmp, FONTCONFIG_FILE: fc});
+  const p = spawn(B.bin, ['--remote-debugging-pipe', '--user-data-dir=' + path.join(dir, 'prof'), '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-first-run', '--lang=ru-RU', '--window-size=1280,800', 'about:blank'],
+    {env, cwd: dir, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']});
+  let err = ''; p.on('error', e => { err = e.message; });
+  const c = cdpPipe(p); let pg = null;
+  for (let i = 0; i < 300 && !pg && !err && p.exitCode == null && !c.closed; i++) { try { pg = ((await c.send('Target.getTargets', {}, 2000)).targetInfos || []).find(t => t.type === 'page'); } catch (e) {} if (!pg) await wait(100); }
+  if (!pg) { try { p.kill(); } catch (e) {} fs.rm(dir, {recursive: true, force: true}).catch(() => {}); throw new Error('браузер не запустился' + (err ? ': ' + err : p.exitCode != null ? ': код выхода ' + p.exitCode + (p.exitCode > 128 ? ' (сигнал ' + (p.exitCode - 128) + ')' : '') : '')); }
+  try { c.sid = (await c.send('Target.attachToTarget', {targetId: pg.targetId, flatten: true})).sessionId; await c.send('Page.enable'); } catch (e) { try { p.kill(); } catch (x) {} throw new Error('браузер не подключился: ' + e.message); }
+  await c.send('Page.bringToFront').catch(() => {}); await c.send('Emulation.setFocusEmulationEnabled', {enabled: true}).catch(() => {}); // без окна страница иначе не получает клавиши
+  const s = {id, o, p, dir, c, head: true, browser: B.name, pid: p.pid}, nm = id.split('|').pop();
+  if (o !== 'self') BR.set(o + '|' + id, s);
+  c.onclose = () => { if (!s.end && !s.dead) s.dead = 'браузер сессии «' + nm + '» закрыт'; };
+  p.on('exit', () => { c.close(); if (!s.end) s.dead = 'браузер сессии «' + nm + '» закрыт (процесс ' + s.pid + ' завершён)'; fs.rm(dir, {recursive: true, force: true}).catch(() => {}); });
+  return s;
+}
 const brEval = async (s, expr) => { const r = await s.c.send('Runtime.evaluate', {expression: expr, awaitPromise: true, returnByValue: true}, 60000);
   if (r.exceptionDetails) throw new Error(((r.exceptionDetails.exception || {}).description || r.exceptionDetails.text || 'ошибка скрипта').split('\n')[0]); return (r.result || {}).value; };
 // проверки помощника — в своём мире страницы: его переменные и обработчики странице не видны
@@ -1364,10 +1560,15 @@ H['/browser'] = async (b, o) => {
   }
   if (!s) throw new Error('сессия «' + nm + '» не начата: сначала «Браузер: начать сессию»');
   if (s.dead) throw new Error(s.dead);
+  if (s.manual > Date.now()) throw new Error('пользователь входит в аккаунт в окне помощника (сессия «' + nm + '») — подождите и повторите'); // запрос 44, решение 1
   if (BACT[op] && !(op === 'type' && b.aid && s.aid === b.aid)) await sesAsk(o, 'Браузер: ' + BACT[op], 'Сессия: ' + nm + (op === 'open' ? '\nАдрес: ' + b.url : '') + (b.desc ? '\n' + b.desc : ''), false);
+  if (s.manual > Date.now()) throw new Error('пользователь входит в аккаунт в окне помощника (сессия «' + nm + '») — подождите и повторите'); // и после подтверждения
   if (op === 'type') s.aid = b.aid; // части одного ввода — одно подтверждение
   if (op === 'open') { const u = String(b.url || ''); let x; try { x = new URL(u); } catch (e) {} if (!x || !/^https?:$/.test(x.protocol)) throw new Error('нужен адрес http(s)');
-    await s.c.send('Page.navigate', {url: u, transitionType: 'typed'}); await brReady(s); return Object.assign({session: nm}, await brPage(s)); }
+    await s.c.send('Page.navigate', {url: u, transitionType: 'typed'}); await brReady(s);
+    // пустая страница (телефон в фоне мог придержать загрузку) — подождать и открыть ещё раз, один раз (запрос 44, решение 1)
+    if (s.c.sid && !(await brIso(s, '(document.title||"")+((document.body&&document.body.innerText)||"")').catch(() => ''))) { await wait(2000); await s.c.send('Page.navigate', {url: u, transitionType: 'typed'}); await brReady(s); }
+    return Object.assign({session: nm}, await brPage(s)); }
   // снимок видимой части для нейросети: k — пикселей снимка на пиксель страницы
   if (op === 'see') {
     const m = await s.c.send('Page.getLayoutMetrics'), v = m.cssVisualViewport || m.visualViewport, w = v.clientWidth, h = v.clientHeight;
@@ -1380,7 +1581,7 @@ H['/browser'] = async (b, o) => {
   if (op === 'css') { const r = await brIso(s, `(()=>{let L;try{L=[...document.querySelectorAll(${JSON.stringify(String(b.sel || ''))})]}catch(e){return null}
       const W=innerWidth,H=innerHeight,cut=(v,n)=>v==null?undefined:String(v).replace(/\\s+/g," ").trim().slice(0,n)||undefined,at=(e,a,n)=>cut(e.getAttribute(a),n);
       return {n:L.length,items:L.slice(0,30).map((e,i)=>{const r=e.getBoundingClientRect(),st=getComputedStyle(e),vis=r.width>0&&r.height>0&&st.visibility!=="hidden";
-        return {i,tag:e.tagName.toLowerCase(),text:cut(e.innerText||e.value||e.alt,80),id:cut(e.id,40),name:at(e,"name",40),type:at(e,"type",20),role:at(e,"role",20),label:at(e,"aria-label",60),placeholder:at(e,"placeholder",60),title:at(e,"title",60),href:at(e,"href",80),
+        const pw=/^password$/i.test(e.type||"");return {i,tag:e.tagName.toLowerCase(),text:cut(e.innerText||(pw?"":e.value)||e.alt,80),id:cut(e.id,40),name:at(e,"name",40),type:at(e,"type",20),role:at(e,"role",20),label:at(e,"aria-label",60),placeholder:at(e,"placeholder",60),title:at(e,"title",60),href:at(e,"href",80),
           x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height),hidden:vis?undefined:true,off:vis&&(r.bottom<0||r.top>H||r.right<0||r.left>W)?true:undefined}})}})()`);
     if (!r) throw new Error('неверный селектор: ' + b.sel); return r; }
   if (op === 'scroll') return inDo(s, b, o, async D => { const v = await brIso(s, '[innerWidth,innerHeight]'); await D.go(v[0] * rnd(0.35, 0.65), v[1] * rnd(0.35, 0.65), 300); await wait(rnd(80, 200));
@@ -1407,7 +1608,8 @@ H['/browser'] = async (b, o) => {
       await tap(D, k); await brReady(s, 10000); return brPage(s); }); }
   // текст: страницы, элемента (sel, i) или элемента в точке (x, y)
   if (op === 'read') { const mx = Math.max(500, Math.min(200000, +b.max || 30000));
-    const t = b.sel != null ? await brIso(s, ELQ(b.sel, b.i, 'return String(e.innerText||e.value||"")')) : b.x != null ? await brIso(s, `(()=>{let e=document.elementFromPoint(${+b.x},${+b.y});for(let i=0;e&&i<3&&!String(e.innerText||e.value||"").trim();i++)e=e.parentElement;return e?String(e.innerText||e.value||""):null})()`) : await brIso(s, 'document.body?document.body.innerText:""');
+    // значение поля пароля не отдаётся (запрос 44, решение 1)
+    const t = b.sel != null ? await brIso(s, ELQ(b.sel, b.i, 'return String(e.innerText||(/^password$/i.test(e.type||"")?"":e.value)||"")')) : b.x != null ? await brIso(s, `(()=>{const v=e=>String(e.innerText||(/^password$/i.test(e.type||"")?"":e.value)||"");let e=document.elementFromPoint(${+b.x},${+b.y});for(let i=0;e&&i<3&&!v(e).trim();i++)e=e.parentElement;return e?v(e):null})()`) : await brIso(s, 'document.body?document.body.innerText:""');
     if (t == null) throw new Error('элемент не найден'); return Object.assign(await brPage(s), {text: String(t).slice(0, mx)}); }
   if (op === 'eval') { const v = await brEval(s, String(b.script || '')); return {value: v === undefined ? null : v}; }
   if (op === 'shot') { const r = await s.c.send('Page.captureScreenshot', {format: 'png'}); const f = within(b.path || 'screenshots/' + id.split('|').pop().replace(/[^\wЀ-ӿ.-]+/g, '_') + '-' + Date.now() + '.png');
@@ -2208,6 +2410,29 @@ async function win(req, res, u, origin) {
     const v = String(b.url || '').trim().replace(/\/+$/, ''); if (v && !okNet(v)) return send(res, 400, {error: 'нужен адрес https://имя…'});
     if (cfg.own !== v) { cfg.own = v; if (cfg.relay !== v) cfg.relay = ''; NET.rel = ''; NET.ochk = ''; await saveCfg(); } relayTell().catch(() => {}); return send(res, 200, {ok: true, own: v}); }
   if (u.pathname === '/sw.js' && req.method === 'GET') return send(res, 200, SW_JS, 'text/javascript; charset=utf-8');
+  // браузер для агентов (запрос 44, решение 1): ход установки, сессии, картинка страницы и ввод самого пользователя (вход в аккаунт) — только окну
+  if (u.pathname === '/brs' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
+    const L = []; for (const [k, x] of BR) if (!x.dead) { let pg = {}; try { pg = await brPage(x); } catch (e) {} L.push({k, name: x.id.split('|').pop(), site: x.o, url: pg.url || '', title: pg.title || '', manual: x.manual > Date.now()}); }
+    return send(res, 200, {on: TXON, chr: {st: CHR.st, msg: CHR.msg, n: CHR.n, m: CHR.m, mb: Math.round(CHR.mb / 1048576), all: Math.round(CHR.all / 1048576), err: CHR.err, ver: CHR.ver || ''}, sessions: L}); }
+  if (u.pathname === '/brshot' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
+    const x = BR.get(String(u.searchParams.get('s') || '')); if (!x || x.dead) return send(res, 404, {error: 'нет такой сессии'});
+    const m = await x.c.send('Page.getLayoutMetrics'), v = m.cssVisualViewport || m.visualViewport, r = await x.c.send('Page.captureScreenshot', {format: 'jpeg', quality: 60});
+    return send(res, 200, {w: v.clientWidth, h: v.clientHeight, jpg: r.data}); }
+  if (u.pathname === '/brin' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    const x = BR.get(String(b.s || '')); if (!x || x.dead) return send(res, 404, {error: 'нет такой сессии'});
+    if (b.a === 'done') { x.manual = 0; return send(res, 200, {ok: true}); }
+    x.manual = Date.now() + 600000; // пока пользователь вводит — действия агента в этой сессии ждут (10 минут без действий — снова агенту)
+    const M = (type, o) => x.c.send('Input.dispatchMouseEvent', Object.assign({type, x: +b.x || 0, y: +b.y || 0, button: 'left', clickCount: 1}, o));
+    const K = (k, vk) => x.c.send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: vk}).then(() => x.c.send('Input.dispatchKeyEvent', {type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: vk}));
+    const KV = {Enter: 13, Backspace: 8, Tab: 9, Escape: 27, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39};
+    if (b.a === 'tap') { await M('mouseMoved', {button: 'none'}); await M('mousePressed'); await wait(60); await M('mouseReleased'); }
+    else if (b.a === 'text') { const D = cdpDev(x); for (const ch of [...String(b.t || '').slice(0, 500)]) await D.char(ch); } // по клавише, как ввод агента
+    else if (b.a === 'key') { if (!KV[b.k]) return send(res, 400, {error: 'клавиша: ' + Object.keys(KV).join(', ')}); if (b.k === 'Enter') await x.c.send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r'}).then(() => x.c.send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13})); else await K(b.k, KV[b.k]); }
+    else if (b.a === 'scroll') await M('mouseWheel', {button: 'none', deltaX: 0, deltaY: +b.dy || 0});
+    else if (b.a === 'back') { const h = await x.c.send('Page.getNavigationHistory'); if (h.currentIndex > 0) await x.c.send('Page.navigateToHistoryEntry', {entryId: h.entries[h.currentIndex - 1].id}); }
+    else if (b.a === 'go') { let w; try { w = new URL(String(b.url || '')); } catch (e) {} if (!w || !/^https?:$/.test(w.protocol)) return send(res, 400, {error: 'нужен адрес http(s)'}); await x.c.send('Page.navigate', {url: w.href, transitionType: 'typed'}); }
+    else return send(res, 400, {error: 'действие: tap, text, key, scroll, back, go, done'});
+    return send(res, 200, {ok: true}); }
   if (u.pathname === '/relay.js' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, RELAY_JS, 'text/plain; charset=utf-8'); }
   if (u.pathname === '/newcode' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); newCode(); return send(res, 200, {ok: true}); }
   if (u.pathname === '/pending' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
