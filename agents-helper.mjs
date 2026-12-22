@@ -24,6 +24,7 @@
 import http from 'node:http';
 import {spawn, execFile} from 'node:child_process';
 import {promises as fs} from 'node:fs';
+import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -35,7 +36,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 19;
+const VERSION = 20;
 const PORT = +opt('port', 47321);
 const ORIGINS = all('origin');
 const ANY = ORIGINS.includes('*'); // «--origin *» — любой сайт: интерфейс открывают где угодно (на ПК из файла, в claude.ai, в ChatGPT); вход — кодом из окна или паролем сети
@@ -93,7 +94,7 @@ await fs.mkdir(DIR, {recursive: true});
 const pending = new Map();
 let lastPoll = 0, opened = 0;
 function openUrl(u) {
-  const [c, a] = process.platform === 'darwin' ? ['open', [u]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', u]] : ['xdg-open', [u]];
+  const [c, a] = process.platform === 'darwin' ? ['open', [u]] : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', u]] : ['xdg-open', [u]]; // Windows: без cmd — «&» в адресе не режет его
   try { spawn(c, a, {stdio: 'ignore', detached: true}).on('error', () => {}).unref(); } catch (e) {}
 }
 function openWindow() {
@@ -131,6 +132,8 @@ body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans
 button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}</style></head>
 <body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
 <div id="nh"></div><div id="l"></div>
+<div class="c"><b>Нейросети</b><div class="m">По подписке — программа, в которую вы вошли на этом устройстве; по ключу API — запросы шлёт сам помощник, каждый оплачивается у сервиса. Ключи хранятся только на этом устройстве.</div><div id="ai"></div>
+<div class="f"><b>Другой сервис</b><input id="xn" placeholder="Название, например OpenRouter"><input id="xu" placeholder="Адрес API, например https://openrouter.ai/api/v1"><select id="xf"><option value="openai">Формат API как у OpenAI</option><option value="anthropic">Формат API как у Claude</option></select><input id="xk" type="password" autocomplete="off" placeholder="Ключ API"><button id="xa" class="y">Добавить</button><span class="m" id="xe"></span></div></div>
 <div class="c"><div id="a"></div><div>Код подключения: <b id="c"></b> <span class="m" id="t"></span></div><button id="n">Новый код</button></div>
 <div class="c"><b>Свой постоянный адрес</b><div class="m">Адрес Cloudflare меняется при каждом запуске. Постоянный адрес — пересылка Cloudflare (бесплатный Worker на workers.dev, код — кнопка «Код пересылки») или свой туннель или домен на порт ${PORT} этого устройства. Впишите его: страница и коннектор claude.ai будут ходить по нему, а по своему туннелю или домену — и устройства сети. Пусто — только Cloudflare.</div><div class="t"><span><input id="ow" placeholder="https://…" style="width:100%;box-sizing:border-box"></span><button id="os">Сохранить</button></div><div class="m" id="oe"></div><div id="rs"></div><button id="rc">Код пересылки</button><div id="rb" hidden><textarea id="rt" readonly rows="8" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea><button id="ry">Скопировать</button> <span class="m" id="re"></span></div><div class="m" id="lw"></div></div>
 <div class="c"><b>Подтверждения</b><div id="md"></div></div>
@@ -170,6 +173,40 @@ r.onclick=()=>{r.textContent='Удалить?';const y=document.createElement('b
 document.getElementById('ta').onclick=async()=>{const v=i=>document.getElementById(i).value;const e=document.getElementById('te');
 const r=await fetch('/tool/add',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,name:v('tn'),description:v('td'),dir:v('tf'),main:v('tm')})});const j=await r.json();
 e.textContent=r.ok?'':j.error;if(r.ok){['tn','td','tf','tm'].forEach(i=>{document.getElementById(i).value=''});tls()}};
+/* нейросети: подписка — есть ли программа; ключ — поле, «Сохранить», «Проверить» (модели сервиса), модель, «Убрать» с «Да/Нет» */
+const post=(p,b)=>fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({key:K},b))}).then(r=>r.json());
+const SUBN={claude:['claude','Claude Code'],chatgpt:['codex','Codex'],gemini:['gemini','Gemini CLI']};let OPENED='',AIT=null;
+async function ais(){let j={sub:{},conns:[]};try{j=await (await fetch('/ais?key='+K)).json()}catch(e){}const b=document.getElementById('ai');b.textContent='';
+const row=(kind,title,c)=>{const w=document.createElement('div');w.style.marginTop='10px';const d=document.createElement('div');d.className='t';d.style.flexWrap='wrap';const h=document.createElement('b');h.textContent=title;w.append(h);
+  if(SUBN[kind]){const s=document.createElement('span');s.className='m';const sb=j.sub||{};const pg=SUBN[kind][0],lg=(j.login||{})[pg],lo=(j.logged||{})[pg];s.textContent=' · по подписке: '+(lo&&!(lg&&lg.st==='error')?'подключено':sb[pg]?SUBN[kind][1]+' есть':sb.termux?'через Termux':'нет');w.append(s);
+    /* вход по подписке (решение 7): одна кнопка; страница входа открывается сама; запасной путь — ссылка с кодом */
+    if((j.can||{})[pg]){const v=document.createElement('div');v.className='t';v.style.flexWrap='wrap';const bt=document.createElement('button');bt.className=lo?'':'y';bt.textContent=lo?'Войти заново':'Войти по подписке';
+      bt.onclick=async()=>{bt.disabled=true;await post('/ais/login',{prog:pg});ais()};v.append(bt);
+      if(lo||(j.ver||{})[pg]){const up=document.createElement('button');up.textContent='Обновить '+SUBN[kind][1]+(j.app?' (около 160 МБ)':'');up.onclick=async()=>{up.disabled=true;await post('/ais/update',{prog:pg});ais()};v.append(up)}
+      if(lg){const m=document.createElement('span');m.className='m';m.textContent=lg.msg+((j.ver||{})[pg]&&lg.st==='done'?' · версия '+j.ver[pg]:'');v.append(m);
+        if(lg.st==='wait'&&lg.url){const a=document.createElement('a');a.href=lg.url;a.target='_blank';a.rel='noopener';a.textContent='Открыть страницу входа';v.append(a);if(j.app&&OPENED!==lg.url){OPENED=lg.url;location.href=lg.url}}
+        if(lg.st==='wait'&&!lg.url&&lg.alt){const a=document.createElement('a');a.href=lg.alt;a.target='_blank';a.rel='noopener';a.textContent='Открыть страницу входа (с кодом)';v.append(a);
+          if(pg==='claude'){const ci=document.createElement('input');ci.placeholder='Код со страницы';const cs=document.createElement('button');cs.textContent='Отправить';cs.onclick=async()=>{await post('/ais/code',{prog:pg,code:ci.value});ci.value=''};v.append(ci,cs)}}
+        if(lg.st==='wait'&&lg.code){const c=document.createElement('b');c.textContent='Код: '+lg.code;v.append(c)}
+        if(pg==='codex'&&lg.st!=='done'){const dv=document.createElement('button');dv.textContent='Войти по коду';dv.onclick=async()=>{await post('/ais/login',{prog:pg,device:true});ais()};v.append(dv)}}
+      w.append(v)}
+    else if(j.app&&pg!=='gemini'&&j.apk<5){const m=document.createElement('div');m.className='m';m.textContent='Вход по подписке — с новой версией DMM Helper (сборка 5), она придёт сама.';w.append(m)}
+    else if(j.app&&pg==='gemini'){const m=document.createElement('div');m.className='m';m.textContent='Gemini по подписке на телефоне не работает — подключите его по ключу API.';w.append(m)}}
+  const st=document.createElement('span');st.className='m';
+  if(c&&c.has){const s=document.createElement('span');s.textContent='Ключ сохранён';d.append(s);
+    const sel=document.createElement('select');(c.models.length?c.models:[c.model||'']).forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m||'модель — после «Проверить»';o.selected=m===c.model;sel.append(o)});
+    sel.onchange=async()=>{await post('/ais/set',{kind:c.kind,name:c.name,url:c.url,fmt:c.fmt,model:sel.value});st.textContent='Модель по умолчанию: '+sel.value};
+    const ch=document.createElement('button');ch.textContent='Проверить';ch.onclick=async()=>{st.textContent='Проверяю…';const r=await post('/ais/check',{name:c.name});st.textContent=r.error?'Ошибка: '+r.error:'Работает, моделей: '+r.models.length;if(!r.error)ais()};
+    const del=document.createElement('button');del.textContent='Убрать';del.onclick=()=>{const y=document.createElement('button');y.textContent='Да';y.onclick=async()=>{await post('/ais/del',{name:c.name});ais()};const n=document.createElement('button');n.textContent='Нет';n.onclick=ais;del.replaceWith('Убрать ключ «'+c.name+'»? ',y,n)};
+    d.append(sel,ch,del,st)}
+  else if(kind!=='other'){const k=document.createElement('input');k.type='password';k.autocomplete='off';k.placeholder='Ключ API';const sv=document.createElement('button');sv.textContent='Сохранить';
+    sv.onclick=async()=>{const r=await post('/ais/set',{kind,apikey:k.value});if(r.error){st.textContent=r.error;return}k.value='';ais()};d.append(k,sv,st)}
+  w.append(d);b.append(w)};
+[['claude','Claude'],['chatgpt','ChatGPT'],['gemini','Gemini']].forEach(([k,t])=>row(k,t,(j.conns||[]).find(c=>c.kind===k)));
+(j.conns||[]).filter(c=>c.kind==='other').forEach(c=>row('other',c.name+' ('+c.url+')',c))}
+document.getElementById('xa').onclick=async()=>{const v=i=>document.getElementById(i).value;const r=await post('/ais/set',{kind:'other',add:true,name:v('xn'),url:v('xu'),fmt:v('xf'),apikey:v('xk')});
+document.getElementById('xe').textContent=r.error||'';if(!r.error){['xn','xu','xk'].forEach(i=>{document.getElementById(i).value=''});ais()}};
+ais();setInterval(async()=>{const st=JSON.stringify(Object.values((await (await fetch('/ais?key='+K)).json()).login||{}).map(x=>[x.st,x.msg,x.url,x.alt,x.code]));if(st!==AIT){if(AIT!==null)ais();AIT=st}},1500);
 tls();tick();setInterval(tick,1000)</script></body></html>`;
 
 // ---------- утилиты
@@ -512,19 +549,216 @@ function shExec(cmd, cwd, stdin, sec, env) {
 const AIS = {claude: {t: 'Claude Code', c: m => 'claude -p --output-format text' + (m ? ' --model ' + m : '')},
   codex: {t: 'Codex', c: m => 'codex exec --skip-git-repo-check' + (m ? ' -m ' + m : '') + ' -'},
   gemini: {t: 'Gemini CLI', c: m => 'gemini' + (m ? ' -m ' + m : '') + ' -p "Выполни задачу из ввода."'}};
-const aiList = async () => { if (TERMUX && process.env.DMM_AX) return {termux: true}; const r = {}; for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
+const aiList = async () => { const keys = AKEYS.conns.filter(c => c.key).map(c => ({name: c.name, kind: c.kind})), login = Object.keys(cfg.aiLogin || {});
+  if (DMMAPP) { const r = {keys, login}; for (const k of Object.keys(AIS)) r[k] = await aiOwn(k); r.termux = true; return r; } // Termux — как раньше, для программ, которых нет в DMM Helper
+  if (TERMUX && process.env.DMM_AX) return {termux: true, keys}; const r = {keys, login}; for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
+// ---------- нейросети по ключу API (запрос 33, решение 6): ключи — только здесь, в отдельном файле; окну — «ключ сохранён», странице, сети и журналу — никогда
+const KEYF = path.join(os.homedir(), '.agents-helper-keys.json');
+const AKEYS = {conns: []};
+try { const j = JSON.parse(await fs.readFile(KEYF, 'utf8')); if (Array.isArray(j.conns)) AKEYS.conns = j.conns; } catch (e) {}
+const saveKeys = () => fs.writeFile(KEYF, JSON.stringify(AKEYS, null, 1), {mode: 0o600}).then(() => fs.chmod(KEYF, 0o600)).catch(() => {});
+const KDEF = {claude: {name: 'Claude', url: 'https://api.anthropic.com', fmt: 'anthropic'}, chatgpt: {name: 'ChatGPT', url: 'https://api.openai.com/v1', fmt: 'openai'},
+  gemini: {name: 'Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', fmt: 'openai'}};
+const kHide = (t, c) => { let s = String(t || ''); if (c && c.key) s = s.split(c.key).join('…'); return s.replace(/\b(sk|AIza|gsk|xai)[-_A-Za-z0-9]{8,}/g, '…').replace(/\*{3,}[A-Za-z0-9]{2,}/g, '…'); };
+const kHead = c => c.fmt === 'anthropic' ? {'x-api-key': c.key, 'anthropic-version': '2023-06-01'} : {authorization: 'Bearer ' + c.key};
+async function kFetch(c, p, body, sec) {
+  const r = await fetch(c.url.replace(/\/+$/, '') + p, {method: body ? 'POST' : 'GET', headers: Object.assign({'content-type': 'application/json'}, kHead(c)), body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout((sec || 60) * 1000)});
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (!r.ok) throw new Error(c.name + ': ' + r.status + ' ' + kHide(((j && (j.error && (j.error.message || j.error))) || t).toString().slice(0, 300), c));
+  return j || {};
+}
+// список моделей сервиса — «Проверить»; модель по умолчанию — первая, если не выбрана
+async function kModels(c) { const j = await kFetch(c, c.fmt === 'anthropic' ? '/v1/models' : '/models', null, 30); return (j.data || j.models || []).map(m => String(m.id || m.name || '')).filter(Boolean).slice(0, 200); }
+async function kChat(c, model, prompt, sec) {
+  if (c.fmt === 'anthropic') { const j = await kFetch(c, '/v1/messages', {model, max_tokens: 8192, messages: [{role: 'user', content: prompt}]}, sec); return (j.content || []).filter(x => x.type === 'text').map(x => x.text).join(''); }
+  const j = await kFetch(c, '/chat/completions', {model, messages: [{role: 'user', content: prompt}]}, sec); const m = ((j.choices || [])[0] || {}).message || {};
+  return typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(x => x.text || '').join('') : '';
+}
+const kFind = n => AKEYS.conns.find(c => c.name === String(n || ''));
+// ---------- вход по подписке (запрос 33, решение 7): помощник сам ставит Claude Code, Codex (и Gemini CLI на компьютерах) и запускает их официальный вход
+const AIDIR = path.join(os.homedir(), '.agents-helper', 'ai'), APKV = +process.env.DMM_APK || 0, DMMAPP = TERMUX && !!process.env.DMM_AX;
+const AIBIN = path.join(AIDIR, DMMAPP ? 'bin' : 'node_modules/.bin');
+process.env.PATH = AIBIN + path.delimiter + (process.env.PATH || ''); // свои программы — раньше системных
+const LDP = '/data/data/dmm.helper/l', NPMR = 'https://registry.npmjs.org/'; // загрузчик musl: путь не длиннее /lib/ld-musl-aarch64.so.1 (25 знаков)
+const AIPKG = {claude: '@anthropic-ai/claude-code', codex: '@openai/codex', gemini: '@google/gemini-cli'};
+const LOGIN = {}; // prog → {st: install|wait|done|error, msg, url, alt, code}; ссылки и коды — только окну
+const aiCan = k => DMMAPP ? APKV >= 5 && k !== 'gemini' : !TERMUX; // телефон: Claude Code и Codex со сборки 5; Termux — нет
+const aiOwn = async k => exists(path.join(AIBIN, process.platform === 'win32' ? k + '.cmd' : k));
+// ключи Alpine Linux для aarch64 (alpine-keys/APKBUILD, sha512 сверены)
+const ALPK = {'alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub': `-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3v8/ye/V/t5xf4JiXLXa
+hWFRozsnmn3hobON20GdmkrzKzO/eUqPOKTpg2GtvBhK30fu5oY5uN2ORiv2Y2ht
+eLiZ9HVz3XP8Fm9frha60B7KNu66FO5P2o3i+E+DWTPqqPcCG6t4Znk2BypILcit
+wiPKTsgbBQR2qo/cO01eLLdt6oOzAaF94NH0656kvRewdo6HG4urbO46tCAizvCR
+CA7KGFMyad8WdKkTjxh8YLDLoOCtoZmXmQAiwfRe9pKXRH/XXGop8SYptLqyVVQ+
+tegOD9wRs2tOlgcLx4F/uMzHN7uoho6okBPiifRX+Pf38Vx+ozXh056tjmdZkCaV
+aQIDAQAB
+-----END PUBLIC KEY-----`,'alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub': `-----BEGIN PUBLIC KEY-----
+MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAyduVzi1mWm+lYo2Tqt/0
+XkCIWrDNP1QBMVPrE0/ZlU2bCGSoo2Z9FHQKz/mTyMRlhNqTfhJ5qU3U9XlyGOPJ
+piM+b91g26pnpXJ2Q2kOypSgOMOPA4cQ42PkHBEqhuzssfj9t7x47ppS94bboh46
+xLSDRff/NAbtwTpvhStV3URYkxFG++cKGGa5MPXBrxIp+iZf9GnuxVdST5PGiVGP
+ODL/b69sPJQNbJHVquqUTOh5Ry8uuD2WZuXfKf7/C0jC/ie9m2+0CttNu9tMciGM
+EyKG1/Xhk5iIWO43m4SrrT2WkFlcZ1z2JSf9Pjm4C2+HovYpihwwdM/OdP8Xmsnr
+DzVB4YvQiW+IHBjStHVuyiZWc+JsgEPJzisNY0Wyc/kNyNtqVKpX6dRhMLanLmy+
+f53cCSI05KPQAcGj6tdL+D60uKDkt+FsDa0BTAobZ31OsFVid0vCXtsbplNhW1IF
+HwsGXBTVcfXg44RLyL8Lk/2dQxDHNHzAUslJXzPxaHBLmt++2COa2EI1iWlvtznk
+Ok9WP8SOAIj+xdqoiHcC4j72BOVVgiITIJNHrbppZCq6qPR+fgXmXa+sDcGh30m6
+9Wpbr28kLMSHiENCWTdsFij+NQTd5S47H7XTROHnalYDuF1RpS+DpQidT5tUimaT
+JZDr++FjKrnnijbyNF8b98UCAwEAAQ==
+-----END PUBLIC KEY-----`};
+// сегменты gzip подряд (APKINDEX и .apk Alpine): [начало, конец]
+function gzParts(b) {
+  const r = []; let o = 0;
+  while (o + 18 <= b.length && b[o] === 0x1f && b[o + 1] === 0x8b) {
+    const f = b[o + 3]; let p = o + 10;
+    if (f & 4) p += 2 + b.readUInt16LE(p); if (f & 8) { while (b[p]) p++; p++; } if (f & 16) { while (b[p]) p++; p++; } if (f & 2) p += 2;
+    const z = zlib.inflateRawSync(b.subarray(p), {info: true}); const e = p + z.engine.bytesWritten + 8; r.push([o, e]); o = e;
+  }
+  return r;
+}
+// tar без конечных блоков (как у Alpine): имя → содержимое
+function tarAll(t) {
+  const m = {}; let p = 0;
+  while (p + 512 <= t.length) { if (!t[p]) { p += 512; continue; }
+    const s = (a, n) => { let e = a; while (e < a + n && t[e]) e++; return t.toString('utf8', a, e); };
+    const pre = s(p + 345, 155), name = (pre ? pre + '/' : '') + s(p, 100), size = parseInt(s(p + 124, 12).trim() || '0', 8) || 0;
+    if ('0\0'.includes(String.fromCharCode(t[p + 156]))) m[name.replace(/^\.\//, '')] = t.subarray(p + 512, p + 512 + size);
+    p += 512 + Math.ceil(size / 512) * 512; }
+  return m;
+}
+const aGet = async (u, max) => { const r = await fetch(u, {signal: AbortSignal.timeout(120000)}); if (!r.ok) throw new Error(new URL(u).host + ': ' + r.status); const b = Buffer.from(await r.arrayBuffer()); if (b.length > (max || 64e6)) throw new Error('слишком большой файл'); return b; };
+// загрузчик musl: APKINDEX с подписью ключом Alpine → пакет musl по sha1 управляющей части → данные по sha256 из .PKGINFO
+async function muslGet(get = aGet, keys = ALPK, to = path.join(path.dirname(os.homedir()), 'l')) {
+  const B = 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/main/aarch64/', idx = await get(B + 'APKINDEX.tar.gz', 8e6), pi = gzParts(idx);
+  if (pi.length < 2) throw new Error('Alpine: неожиданный формат списка пакетов');
+  const sg = Object.entries(tarAll(zlib.gunzipSync(idx.subarray(...pi[0])))).find(([n]) => /^\.SIGN\.RSA(256)?\./.test(n));
+  const kn = sg && sg[0].replace(/^\.SIGN\.RSA(256)?\./, ''), alg = sg && /^\.SIGN\.RSA256\./.test(sg[0]) ? 'sha256' : 'sha1';
+  if (!sg || !keys[kn] || !crypto.verify(alg, idx.subarray(pi[0][1]), keys[kn], sg[1])) throw new Error('Alpine: подпись списка пакетов не сошлась');
+  const ix = (tarAll(zlib.gunzipSync(idx.subarray(pi[0][1]))).APKINDEX || '').toString(), bl = ix.split('\n\n').map(x => Object.fromEntries(x.split('\n').map(l => [l.slice(0, 1), l.slice(2)]))).find(x => x.P === 'musl');
+  if (!bl || !/^Q1/.test(bl.C || '')) throw new Error('Alpine: нет musl в списке');
+  const apk = await get(B + 'musl-' + bl.V + '.apk', 8e6), pa = gzParts(apk);
+  if (pa.length < 3 || crypto.createHash('sha1').update(apk.subarray(...pa[1])).digest('base64') !== bl.C.slice(2)) throw new Error('Alpine: пакет musl не сошёлся со списком');
+  const dh = (/^datahash = ([0-9a-f]{64})$/m.exec((tarAll(zlib.gunzipSync(apk.subarray(...pa[1])))['.PKGINFO'] || '').toString()) || [])[1];
+  if (!dh || crypto.createHash('sha256').update(apk.subarray(pa[2][0])).digest('hex') !== dh) throw new Error('Alpine: данные пакета musl не сошлись');
+  const so = tarAll(zlib.gunzipSync(apk.subarray(pa[2][0])))['lib/ld-musl-aarch64.so.1']; if (!so) throw new Error('Alpine: нет загрузчика в пакете musl');
+  await fs.writeFile(to, so, {mode: 0o755});
+  if (to === path.join(path.dirname(os.homedir()), 'l') && await fs.realpath(LDP).catch(() => '') !== await fs.realpath(to)) throw new Error('загрузчик musl: путь ' + LDP + ' не ведёт в папку DMM Helper (второй профиль Android?)');
+  return bl.V;
+}
+// пакет npm: метаданные → tgz с проверкой sha512 → нужный файл
+async function npmGet(meta, want, to, say) {
+  const j = JSON.parse(await aGet(NPMR + meta, 4e6)), d = j.dist || {};
+  if (!/^sha512-/.test(d.integrity || '')) throw new Error(meta + ': нет sha512 в npm');
+  const tmp = to + '.tgz', h = crypto.createHash('sha512'), r = await fetch(d.tarball, {signal: AbortSignal.timeout(1800000)}); if (!r.ok) throw new Error('npm: ' + r.status);
+  const all = +r.headers.get('content-length') || 0; let n = 0, last = 0; const w = fsSync.createWriteStream(tmp);
+  for await (const c of r.body) { h.update(c); n += c.length; if (!w.write(c)) await new Promise(k => w.once('drain', k)); if (n - last > 10e6) { last = n; say('скачано ' + Math.round(n / 1e6) + (all ? ' из ' + Math.round(all / 1e6) : '') + ' МБ'); } }
+  await new Promise(k => w.end(k));
+  if (h.digest('base64') !== d.integrity.slice(7)) { await fs.rm(tmp, {force: true}); throw new Error(meta + ': sha512 не сошёлся с npm'); }
+  await new Promise((ok, bad) => { let buf = Buffer.alloc(0), mode = 'hdr', left = 0, out = null, done = false;
+    const g = fsSync.createReadStream(tmp).pipe(zlib.createGunzip()), fail = e => { if (!done) { done = true; g.destroy(); bad(e); } };
+    g.on('data', c => { buf = buf.length ? Buffer.concat([buf, c]) : c;
+      while (!done) {
+        if (mode === 'file') { const k = Math.min(left, buf.length); if (k) { out.write(buf.subarray(0, k)); buf = buf.subarray(k); left -= k; } if (left) return;
+          done = true; g.destroy(); out.end(() => ok()); return; }
+        if (mode === 'skip') { const k = Math.min(left, buf.length); buf = buf.subarray(k); left -= k; if (left) return; mode = 'hdr'; }
+        if (buf.length < 512) return; const hd = buf.subarray(0, 512); buf = buf.subarray(512); if (!hd[0]) continue;
+        const sx = (a, z) => { let e = a; while (e < a + z && hd[e]) e++; return hd.toString('utf8', a, e); }, pre = sx(345, 155), name = (pre ? pre + '/' : '') + sx(0, 100), size = parseInt(sx(124, 12).trim() || '0', 8) || 0;
+        if (name === want) { out = fsSync.createWriteStream(to, {mode: 0o755}); left = size; mode = 'file'; } else { left = Math.ceil(size / 512) * 512; mode = 'skip'; } } });
+    g.on('end', () => fail(new Error(meta + ': в пакете нет ' + want))); g.on('error', fail); });
+  await fs.rm(tmp, {force: true}); return j.version;
+}
+// путь загрузчика в программе (PT_INTERP): тот же размер места, остальное не трогается
+async function interp(f, ld) {
+  const fh = await fs.open(f, 'r+'); try { const h = Buffer.alloc(64); await fh.read(h, 0, 64, 0);
+    if (h.readUInt32BE(0) !== 0x7f454c46 || h[4] !== 2) throw new Error('не ELF64');
+    const po = Number(h.readBigUInt64LE(32)), ps = h.readUInt16LE(54), pn = h.readUInt16LE(56);
+    for (let i = 0; i < pn; i++) { const p = Buffer.alloc(ps); await fh.read(p, 0, ps, po + i * ps); if (p.readUInt32LE(0) !== 3) continue;
+      const off = Number(p.readBigUInt64LE(8)), sz = Number(p.readBigUInt64LE(32)), w = Buffer.alloc(sz); if (ld.length + 1 > sz) throw new Error('путь загрузчика не помещается');
+      w.write(ld); await fh.write(w, 0, sz, off); return; }
+    throw new Error('в программе нет загрузчика'); } finally { await fh.close(); }
+}
+// поставить или обновить программу: телефон — сам из npm (и загрузчик musl для Claude Code); компьютеры — npm рядом с Node.js
+let AIQ = Promise.resolve();
+function aiInstall(k, say) { const r = AIQ.then(() => aiInst(k, say)); AIQ = r.catch(() => {}); return r; } // по одной: npm в одну папку
+async function aiInst(k, say) {
+  await fs.mkdir(AIBIN, {recursive: true});
+  if (DMMAPP) {
+    if (k === 'claude') { if (!await exists(path.join(path.dirname(os.homedir()), 'l'))) { say('Ставлю загрузчик musl (Alpine Linux)…'); await muslGet(); }
+      say('Ставлю Claude Code…'); const f = path.join(AIBIN, 'claude'), v = await npmGet('@anthropic-ai/claude-code-linux-arm64-musl/latest', 'package/claude', f + '.new', say);
+      await interp(f + '.new', LDP); await fs.rename(f + '.new', f); await fs.writeFile(path.join(AIDIR, k + '.ver'), v); return v; }
+    say('Ставлю Codex…'); const lv = JSON.parse(await aGet(NPMR + '@openai/codex/latest', 4e6)).version;
+    const f = path.join(AIBIN, 'codex'), v = await npmGet('@openai/codex/' + encodeURIComponent(lv + '-linux-arm64'), 'package/vendor/aarch64-unknown-linux-musl/bin/codex', f + '.new', say);
+    await fs.rename(f + '.new', f); await fs.writeFile(path.join(AIDIR, k + '.ver'), lv); return lv; }
+  say('Ставлю ' + AIS[k].t + ' (npm)…'); const npm = path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'npm.cmd' : 'npm');
+  const r = await shExec((await exists(npm) ? JSON.stringify(npm) : 'npm') + ' install --prefix ' + JSON.stringify(AIDIR) + ' --no-audit --no-fund ' + AIPKG[k] + '@latest', DIR, null, 1800);
+  if (r.code !== 0) throw new Error('npm: ' + (r.stderr || r.stdout).trim().slice(-400));
+  const v = JSON.parse(await fs.readFile(path.join(AIDIR, 'node_modules', AIPKG[k], 'package.json'), 'utf8').catch(() => '{}')).version || '';
+  await fs.writeFile(path.join(AIDIR, k + '.ver'), v); cfg.aiUpd = Date.now(); await saveCfg(); return v; // только что поставлено — самообновление через сутки
+}
+// компьютеры: свои программы — новая версия раз в сутки, пока нет входа и установки (на телефоне — по кнопке, решение 7)
+// раз в час смотрит: прошли сутки с прошлого обновления (время — в настройках, переживает перезапуск) и нет работы, входа и установки
+// пока идёт самообновление (AUPD), вход и обновление по кнопке получают «подождите», а запросы к своей программе ждут его конца
+let AUPD = null; const aiBusy = () => !!AUPD || Object.values(LOGIN).some(L => L.st === 'install' || L.st === 'wait');
+if (!DMMAPP && !TERMUX) setInterval(async () => { if (Date.now() - (cfg.aiUpd || 0) < 24 * 3600000 || aiBusy() || INFL || JOBS.size) return;
+  const ks = []; for (const k of Object.keys(AIS)) if (await exists(path.join(AIDIR, 'node_modules', AIPKG[k]))) ks.push(k); if (!ks.length || aiBusy()) return;
+  cfg.aiUpd = Date.now(); await saveCfg(); AUPD = (async () => { for (const k of ks) await aiInstall(k, () => {}).catch(() => {}); })().finally(() => { AUPD = null; }); }, 3600000).unref();
+// прокси для программ на musl в DMM Helper (у них нет /etc/resolv.conf): только CONNECT на 443 и только с ключом этого запуска
+const PXK = crypto.randomBytes(16).toString('hex'); let PXP = 0;
+function aiProxy() {
+  if (PXP) return Promise.resolve(PXP);
+  return new Promise((ok, bad) => { const sv = net.createServer(s => { let h = ''; s.setTimeout(30000, () => s.destroy());
+    const on = c => { h += c.toString('latin1'); const e = h.indexOf('\r\n\r\n'); if (e < 0) { if (h.length > 8192) s.destroy(); return; } s.removeListener('data', on);
+      const m = /^CONNECT ([A-Za-z0-9.-]+):443 HTTP\/1\.[01]\r\n/.exec(h), a = /\r\nproxy-authorization: *basic +([A-Za-z0-9+/=]+)/i.exec(h);
+      if (!m || !a || Buffer.from(a[1], 'base64').toString() !== 'dmm:' + PXK) { s.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="dmm"\r\n\r\n'); return; }
+      const t = net.connect(443, m[1], () => { s.setTimeout(0); s.write('HTTP/1.1 200 Connection established\r\n\r\n'); const rest = Buffer.from(h.slice(e + 4), 'latin1'); if (rest.length) t.write(rest); s.pipe(t); t.pipe(s); });
+      t.on('error', () => s.destroy()); s.on('error', () => t.destroy()); };
+    s.on('data', on); s.on('error', () => {}); });
+    sv.on('error', bad); sv.listen(0, '127.0.0.1', () => { PXP = sv.address().port; ok(PXP); }); });
+}
+async function aiEnv() { const e = {DISABLE_AUTOUPDATER: '1'}; if (DMMAPP) { const u = 'http://dmm:' + PXK + '@127.0.0.1:' + await aiProxy(); Object.assign(e, {HTTPS_PROXY: u, HTTP_PROXY: u, https_proxy: u, http_proxy: u}); } return e; }
+// вход: ссылку программа отдаёт «браузеру» — своей маленькой программе, которая пишет адрес в файл; помощник открывает его сам, конец входа — по выходу программы
+async function aiLogin(k, device) {
+  const L = LOGIN[k] = {st: 'install', msg: '', url: '', alt: '', code: '', t0: Date.now()}, say = m => { L.msg = m; };
+  try {
+    if (!aiCan(k)) throw new Error(DMMAPP ? (k === 'gemini' ? 'Gemini CLI на телефоне не работает — подключите Gemini по ключу' : 'Нужна новая версия DMM Helper (сборка 5) — она придёт сама') : 'в Termux вход по подписке — в самом Termux');
+    if (!await aiOwn(k)) await aiInstall(k, say);
+    const uf = path.join(AIDIR, 'open.url'), op = path.join(AIDIR, process.platform === 'win32' ? 'open.cmd' : 'open');
+    await fs.writeFile(uf, ''); await fs.writeFile(op, process.platform === 'win32' ? '@setlocal EnableDelayedExpansion\r\n@set "u=%~1"\r\n@(echo !u!)>>"' + uf + '"\r\n' : '#!' + (DMMAPP ? '/system/bin/sh' : '/bin/sh') + '\nprintf \'%s\\n\' "$1" >> ' + JSON.stringify(uf) + '\n', {mode: 0o755});
+    const bin = path.join(AIBIN, process.platform === 'win32' ? k + '.cmd' : k), args = k === 'claude' ? ['auth', 'login'] : k === 'codex' ? (device ? ['login', '--device-auth'] : ['login']) : ['-p', 'Ответь одним словом: ок'];
+    const env = Object.assign({}, process.env, await aiEnv(), {BROWSER: op, NO_COLOR: '1', TERM: 'dumb'}, k === 'gemini' ? {GOOGLE_GENAI_USE_GCA: 'true'} : {});
+    const p = process.platform === 'win32' ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '""' + bin + '" ' + args.map(a => '"' + a + '"').join(' ') + '"'], {cwd: DIR, env, windowsVerbatimArguments: true}) : spawn(bin, args, {cwd: DIR, env});
+    L.p = p; L.st = 'wait'; L.t0 = Date.now(); say('Откройте страницу входа и разрешите доступ в своём аккаунте');
+    let out = ''; const clean = () => out.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\]8;;[^\x07\x1b]*(\x07|\x1b\\)/g, ''), CODE = /(?:^|[^A-Z0-9])([A-Z0-9]{4,5}-[A-Z0-9]{4,6})(?![A-Z0-9])/;
+    const got = d => { out = (out + d).slice(-20000); const t = clean(), u = /https:\/\/\S+/.exec(t); if (u && !L.alt) L.alt = u[0]; const c = CODE.exec(t); if (device && c) L.code = c[1]; };
+    p.stdout.on('data', got); p.stderr.on('data', got); p.stdin.on('error', () => {});
+    const t0 = Date.now(), tw = setInterval(async () => { if (!L.url) { const u = (await fs.readFile(uf, 'utf8').catch(() => '')).split(/\r?\n/).find(x => /^https:\/\//.test(x)); if (u) { L.url = u; if (OPEN && !DMMAPP) openUrl(u); } }
+      if (Date.now() - t0 > 600000) { try { p.kill(); } catch (e) {} } }, 500);
+    const c = await new Promise(ok => { p.on('exit', ok); p.on('error', () => ok(-1)); }); clearInterval(tw); delete L.p;
+    if (c === 0) { L.st = 'done'; L.url = L.alt = L.code = ''; say('Подключено'); (cfg.aiLogin || (cfg.aiLogin = {}))[k] = Date.now(); await saveCfg(); }
+    else { L.st = 'error'; L.url = L.alt = L.code = ''; say('Вход не закончен' + (c === null ? ' (10 минут прошло)' : '') + ': ' + clean().replace(/https:\/\/\S+/g, '…').replace(/[A-Z0-9]{4,5}-[A-Z0-9]{4,6}/g, '…').trim().slice(-300)); }
+  } catch (e) { L.st = 'error'; say(String((e && e.message) || e)); }
+}
 H['/ai'] = async (b, o) => {
+  if (b.conn != null) { const c = kFind(b.conn); if (!c || !c.key) throw new Error('на этом устройстве нет нейросети по ключу «' + b.conn + '»');
+    const prompt = String(b.prompt || ''); if (!prompt.trim()) throw new Error('пустой запрос');
+    const m = String(b.model || '').trim() || c.model || ''; if (!m) throw new Error(c.name + ': выберите модель — «Проверить» в окне помощника');
+    if (!/^[\w.:\/@-]{1,120}$/.test(m)) throw new Error('неверное имя модели');
+    const a = await ask(o, 'ai', 'Запрос к нейросети по вашему ключу: ' + c.name + ' — оплачивается у сервиса', 'Сервис: ' + c.url + '\nМодель: ' + m + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : ''), 'ai|key|' + c.name);
+    if (a === 'deny') throw new Error('запрос запрещён пользователем');
+    return {text: (await kChat(c, m, prompt, Math.min(1800, +b.timeout || 600))).trim(), conn: c.name}; }
   const k = String(b.prog || 'claude'), A = AIS[k]; if (!A) throw new Error('нет такой программы: ' + k + ' (claude, codex, gemini)');
   const m = String(b.model || '').trim(); if (m && !/^[\w.:\/@-]{1,80}$/.test(m)) throw new Error('неверное имя модели');
   const prompt = String(b.prompt || ''); if (!prompt.trim()) throw new Error('пустой запрос');
-  const cmd = A.c(m), sec = Math.min(1800, +b.timeout || 600), dev = TERMUX && process.env.DMM_AX;
+  const cmd = A.c(m), sec = Math.min(1800, +b.timeout || 600), dev = TERMUX && process.env.DMM_AX && !(DMMAPP && await aiOwn(k)); // своя программа DMM Helper (решение 7) — у себя
   const cwd = dev ? '' : within(b.cwd || '.');
   const a = await ask(o, 'run', 'Запустить ' + A.t + ' по вашей подписке' + (dev ? ' в Termux' : ''), (dev ? 'Termux' : 'Папка: ' + cwd) + '\nКоманда: ' + cmd + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : ''), 'ai|' + k);
   if (a === 'deny') throw new Error('запуск запрещён пользователем');
   let r;
   if (dev) r = await txExec(cmd, '', prompt, sec);
-  else { if (!await which(k)) throw new Error(A.t + ' не установлен на этом устройстве или не найден в PATH');
-    await fs.mkdir(cwd, {recursive: true}); r = await shExec(cmd, cwd, prompt, sec); }
+  else { if (AUPD) await AUPD; // идёт самообновление программ — запрос ждёт его конца
+    if (!await which(k)) throw new Error(A.t + ' не установлен на этом устройстве или не найден в PATH');
+    await fs.mkdir(cwd, {recursive: true}); r = await shExec(cmd, cwd, prompt, sec, await aiEnv()); }
   if (r.timedOut) throw new Error(A.t + ': нет ответа за ' + sec + ' с');
   if (r.code !== 0) throw new Error(A.t + ' завершился с кодом ' + r.code + (r.stderr.trim() ? ': ' + r.stderr.trim().slice(-600) : ''));
   return {text: r.stdout.trim(), prog: k};
@@ -1894,6 +2128,41 @@ async function win(req, res, u, origin) {
     const x = pending.get(b.id); if (x) x.done(['once', 'always', 'deny'].includes(b.answer) ? b.answer : 'deny'); return send(res, 200, {ok: true}); }
   if (u.pathname === '/mode' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, {mode: mode()}); }
   if (u.pathname === '/mode' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); if (MODES.includes(b.mode)) { cfg.mode = b.mode; await saveCfg(); } return send(res, 200, {mode: mode()}); }
+  // нейросети окна (решение 6): ключ — только сюда, назад — «сохранён»
+  if (u.pathname === '/ais' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
+    const lg = {}; for (const [k, L] of Object.entries(LOGIN)) lg[k] = {st: L.st, msg: L.msg, url: L.url, alt: L.code || Date.now() - (L.t0 || 0) > (L.url ? 60000 : 20000) ? L.alt : '', code: L.code};
+    const can = {}; for (const k of Object.keys(AIS)) can[k] = aiCan(k); const ver = {}; for (const k of Object.keys(AIS)) ver[k] = (await fs.readFile(path.join(AIDIR, k + '.ver'), 'utf8').catch(() => '')).trim();
+    return send(res, 200, {app: DMMAPP, apk: APKV, can, ver, login: lg, logged: cfg.aiLogin || {}, sub: await aiList(), conns: AKEYS.conns.map(c => ({name: c.name, kind: c.kind, url: c.url, fmt: c.fmt, model: c.model || '', models: c.models || [], has: !!c.key}))}); }
+  if (u.pathname === '/ais/set' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    const k = KDEF[b.kind] ? b.kind : 'other', d = KDEF[k] || {}, name = k === 'other' ? String(b.name || '').trim() : d.name;
+    if (!/^[^\n<>]{1,40}$/.test(name)) return send(res, 400, {error: 'нужно название до 40 знаков'});
+    const url = k === 'other' ? String(b.url || '').trim().replace(/\/+$/, '') : d.url; if (!/^https:\/\/[^\s]+$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url)) return send(res, 400, {error: 'нужен адрес https://…'});
+    const fmt = k === 'other' ? (b.fmt === 'anthropic' ? 'anthropic' : 'openai') : d.fmt; let c = kFind(name);
+    if (c && k === 'other' && b.add) return send(res, 400, {error: 'такое название уже есть — выберите другое или уберите прежнее'});
+    if (!c) { if (!String(b.apikey || '').trim()) return send(res, 400, {error: 'нужен ключ API'}); c = {name, kind: k}; AKEYS.conns.push(c); }
+    else if (c.kind !== k || c.url !== url || c.fmt !== fmt) { if (!String(b.apikey || '').trim()) return send(res, 400, {error: 'адрес или формат меняется — нужен ключ API заново'}); c.kind = k; }
+    const nk = String(b.apikey || '').trim(); if (nk || c.url !== url) cfg.rules = cfg.rules.filter(r => !(r.kind === 'ai' && r.key === 'ai|key|' + name)); // новый ключ или адрес — «разрешить всегда» заново
+    Object.assign(c, {url, fmt}); if (nk) { c.key = nk; c.models = []; } if (b.model != null) c.model = String(b.model).slice(0, 120);
+    await saveKeys(); await saveCfg(); return send(res, 200, {ok: true}); }
+  // вход по подписке (решение 7): только из окна; ссылки и коды — только окну
+  if (u.pathname === '/ais/login' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    const k = String(b.prog || ''); if (!AIS[k]) return send(res, 400, {error: 'нет такой программы'}); const L = LOGIN[k];
+    if (L && L.st === 'install') return send(res, 409, {error: 'уже ставлю — подождите'}); if (L && L.st === 'wait' && L.p) try { L.p.kill(); } catch (e) {}
+    if (AUPD) return send(res, 409, {error: 'обновляю программы нейросетей — подождите'});
+    const o2 = Object.entries(LOGIN).find(([x, y]) => x !== k && (y.st === 'install' || y.st === 'wait')); if (o2) return send(res, 409, {error: 'идёт вход или установка ' + AIS[o2[0]].t + ' — подождите'});
+    aiLogin(k, !!b.device); return send(res, 200, {ok: true}); }
+  if (u.pathname === '/ais/code' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    const L = LOGIN[String(b.prog || '')], c = String(b.code || '').trim(); if (!L || !L.p || !c || /[\r\n]/.test(c)) return send(res, 400, {error: 'вход не идёт'}); L.p.stdin.write(c + '\n'); return send(res, 200, {ok: true}); }
+  if (u.pathname === '/ais/update' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    const k = String(b.prog || ''); if (!AIS[k] || !aiCan(k)) return send(res, 400, {error: 'нельзя'}); if (aiBusy()) return send(res, 409, {error: 'идёт установка или вход — подождите'});
+    const L = LOGIN[k] = {st: 'install', msg: '', url: '', alt: '', code: ''};
+    aiInstall(k, m => { L.msg = m; }).then(v => { L.st = 'done'; L.msg = 'Обновлено: ' + v; }, e => { L.st = 'error'; L.msg = String(e.message || e); }); return send(res, 200, {ok: true}); }
+  if (u.pathname === '/ais/del' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    const n = String(b.name || ''); AKEYS.conns = AKEYS.conns.filter(c => c.name !== n); cfg.rules = cfg.rules.filter(r => !(r.kind === 'ai' && r.key === 'ai|key|' + n)); await saveKeys(); await saveCfg(); return send(res, 200, {ok: true}); }
+  if (u.pathname === '/ais/check' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    const c = kFind(b.name); if (!c || !c.key) return send(res, 404, {error: 'нет такой нейросети'});
+    try { c.models = await kModels(c); if (!c.model && c.models.length) c.model = c.models[0]; await saveKeys(); return send(res, 200, {ok: true, models: c.models, model: c.model}); }
+    catch (e) { return send(res, 200, {error: kHide((e && e.message) || e, c)}); } }
   if (u.pathname === '/tools' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, (cfg.mytools || []).map(t => ({id: t.id, name: t.name, description: t.description || '', dir: t.dir, main: t.main}))); }
   if (u.pathname === '/tool/add' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); try { return send(res, 200, await myAdd(b)); } catch (e) { return send(res, 400, {error: String(e.message || e)}); } }
   if (u.pathname === '/tool/del' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); await myDel(String(b.id)); return send(res, 200, {ok: true}); }
