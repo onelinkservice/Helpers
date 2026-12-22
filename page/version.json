@@ -1,0 +1,124 @@
+{
+ "v": 1,
+ "files": {
+  "agents.html": {
+   "size": 1003620,
+   "sha256": "0b9e5b57ff231259290789f09b5722c0c2c074fcc371ff1393bd8d2926504d9c"
+  },
+  "manifest.webmanifest": {
+   "size": 498,
+   "sha256": "31e821f5fac91c4f7c5c48a662f57f23102954fb505548bab454b14444cf25c2"
+  },
+  "vendor/README.md": {
+   "size": 1487,
+   "sha256": "9ab6423a5b60a456f9677d0b45cbb4363422e011cc0eb5a771fdd06bfc72bfd5"
+  },
+  "vendor/fonts/ibm-plex-mono-cyrillic-500-normal.woff2": {
+   "size": 8460,
+   "sha256": "1d89462e86cb8e87e7e9d6f6635605bd7c3081baca6caaecee84916bf7b60edc"
+  },
+  "vendor/fonts/ibm-plex-mono-latin-500-normal.woff2": {
+   "size": 14888,
+   "sha256": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22"
+  },
+  "vendor/fonts/ibm-plex-sans-cyrillic-400-normal.woff2": {
+   "size": 14800,
+   "sha256": "69afad88a0740b6e5647f1104c9176a261f1ad9d60202f605456a983799752e9"
+  },
+  "vendor/fonts/ibm-plex-sans-cyrillic-500-normal.woff2": {
+   "size": 15000,
+   "sha256": "200be3a2a6b1789fb8824a4a74c7cccb7137e83fde6200ea78d8829f99d43546"
+  },
+  "vendor/fonts/ibm-plex-sans-cyrillic-600-normal.woff2": {
+   "size": 15040,
+   "sha256": "730becc6f005c18c31440f14d34677f2704a85e6afffd4bee6a64d5c95f45a55"
+  },
+  "vendor/fonts/ibm-plex-sans-latin-400-normal.woff2": {
+   "size": 22588,
+   "sha256": "3b646991d30055a93a4ecc499713d4347953a74a947ecab435ab72070cbdab0e"
+  },
+  "vendor/fonts/ibm-plex-sans-latin-500-normal.woff2": {
+   "size": 24184,
+   "sha256": "0717336fb31fcdcde4b8deb3675bb4a0f7f6d484864afcd6751ac29975962203"
+  },
+  "vendor/fonts/ibm-plex-sans-latin-600-normal.woff2": {
+   "size": 24252,
+   "sha256": "8960851d691c054ed38e259bdcf1a6190d157b4203ed5bb32c632a863fb8ec2f"
+  },
+  "vendor/html2canvas.min.js": {
+   "size": 198689,
+   "sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb"
+  },
+  "vendor/jspdf.umd.min.js": {
+   "size": 364468,
+   "sha256": "55c241a71ff1b1f2b98db17379082bea3d782bc88fd3137c71eaadfe0205dfb0"
+  },
+  "vendor/licenses/IBM-Plex-OFL.txt": {
+   "size": 4429,
+   "sha256": "d0283623ef57e722fd0eb688a8041589670c608ab780cd3612d06ba6f153d3fd"
+  },
+  "vendor/licenses/SheetJS-Apache-2.0.txt": {
+   "size": 11355,
+   "sha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64"
+  },
+  "vendor/licenses/html2canvas-MIT.txt": {
+   "size": 1061,
+   "sha256": "86200ce4e92d9a22c41c8647a55f7a5fddff304ff89b4d36ecc699ed8c123d2c"
+  },
+  "vendor/licenses/jsPDF-MIT.txt": {
+   "size": 1142,
+   "sha256": "2d26bfab8a36d2250602c7a7597237e180c5cd3517acc108126e3cb399f483c8"
+  },
+  "vendor/licenses/mammoth-BSD-2-Clause.txt": {
+   "size": 1307,
+   "sha256": "6663bbd049205d38a496ccacb412a151980b444627d38de218b3b809aef330f1"
+  },
+  "vendor/licenses/pdf.js-Apache-2.0.txt": {
+   "size": 10174,
+   "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+  },
+  "vendor/mammoth.browser.min.js": {
+   "size": 642839,
+   "sha256": "5c8d723dcd81e67e4c467869b66980748f19b892ce7368a66bc054c6dcd6e694"
+  },
+  "vendor/pdf.min.js": {
+   "size": 320004,
+   "sha256": "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946"
+  },
+  "vendor/pdf.worker.min.js": {
+   "size": 1087357,
+   "sha256": "490bbe7a653c22883ca0bc2069605d31d89abd13d92828f6ba5e568a683bfabb"
+  },
+  "vendor/xlsx.mini.min.js": {
+   "size": 250846,
+   "sha256": "15a9b95bd862a30ee447fd7b5a5c9398596ebe1a0b69f095eee61a55466b1282"
+  },
+  "icons/icon-192.png": {
+   "size": 6621,
+   "sha256": "61a6a023b9a67af103bc6ebdb1685964662ed8fd82ae52f13f18744daa356422"
+  },
+  "icons/icon-512.png": {
+   "size": 21628,
+   "sha256": "ce5a9a963d13d05b35c2cce0518b45a7fd034e03d98bbbfbd59a84432c27539c"
+  },
+  "icons/icon-maskable-512.png": {
+   "size": 12934,
+   "sha256": "671d038b31cd8ca6d1995720b2a2fef0732baa8296e418039c2cff1b92fec2b0"
+  }
+ },
+ "one": {
+  "size": 6541274,
+  "sha256": "799373da6a2cdab107409b0cba3f3148c1774a04141736652c147c9037e09ad4"
+ },
+ "changes": [
+  {
+   "v": 1,
+   "date": "2026-12-22",
+   "items": [
+    "У интерфейса появился номер версии; новая версия предлагается окном с её изменениями.",
+    "По адресу помощника интерфейс берётся из Helpers, сохраняется в браузере и открывается без сети; его можно поставить как приложение.",
+    "По адресу помощника, который в сети устройств, страница сразу предлагает войти паролем сети."
+   ]
+  }
+ ]
+}
