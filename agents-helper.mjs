@@ -36,10 +36,11 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 23;
+const VERSION = 24;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 24, date: '2026-12-22', items: ['Браузер для агентов ставится сам сразу после запуска помощника, не дожидаясь агента (DMM Helper — около 272 МБ, в том числе по мобильному интернету; компьютер без своего браузера — Chrome for Testing); не поставился — снова через 30 минут.', 'Кнопка «Обновить Claude Code» и «Обновить Codex» — только когда вышла новая версия; иначе написано, что стоит последняя. Если помощник не может обновить сейчас, причина видна рядом с кнопкой.']},
   {v: 23, date: '2026-12-22', items: ['По адресу помощника открывается интерфейс DMM из Helpers: браузер сохраняет его и открывает без сети; сам помощник интерфейс не хранит и не отдаёт.', 'Страница по адресу помощника сразу предлагает войти в сеть устройств паролем.', 'В окне помощника — что изменилось после обновления и что нового в сборке DMM Helper.']},
   {v: 22, date: '2026-12-22', items: ['Браузер для агентов в DMM Helper: Chromium ставится сам в фоне, вход в аккаунты — в окне помощника, карточка «Браузер для агентов».']},
   {v: 21, date: '2026-12-22', items: ['Ассистент работает через помощника: нейросети помощника с инструментами DMM.']}];
@@ -187,14 +188,18 @@ const r=await fetch('/tool/add',{method:'POST',headers:{'content-type':'applicat
 e.textContent=r.ok?'':j.error;if(r.ok){['tn','td','tf','tm'].forEach(i=>{document.getElementById(i).value=''});tls()}};
 /* нейросети: подписка — есть ли программа; ключ — поле, «Сохранить», «Проверить» (модели сервиса), модель, «Убрать» с «Да/Нет» */
 const post=(p,b)=>fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({key:K},b))}).then(r=>r.json());
-const SUBN={claude:['claude','Claude Code'],chatgpt:['codex','Codex'],gemini:['gemini','Gemini CLI']};let OPENED='',AIT=null;
+const SUBN={claude:['claude','Claude Code'],chatgpt:['codex','Codex'],gemini:['gemini','Gemini CLI']};let OPENED='',AIT=null;const AERR={};/* отказ помощника на «Обновить» — виден рядом с кнопкой */
 async function ais(){let j={sub:{},conns:[]};try{j=await (await fetch('/ais?key='+K)).json()}catch(e){}const b=document.getElementById('ai');b.textContent='';
 const row=(kind,title,c)=>{const w=document.createElement('div');w.style.marginTop='10px';const d=document.createElement('div');d.className='t';d.style.flexWrap='wrap';const h=document.createElement('b');h.textContent=title;w.append(h);
   if(SUBN[kind]){const s=document.createElement('span');s.className='m';const sb=j.sub||{};const pg=SUBN[kind][0],lg=(j.login||{})[pg],lo=(j.logged||{})[pg];s.textContent=' · по подписке: '+(lo&&!(lg&&lg.st==='error')?'подключено':sb[pg]?SUBN[kind][1]+' есть':sb.termux?'через Termux':'нет');w.append(s);
     /* вход по подписке (решение 7): одна кнопка; страница входа открывается сама; запасной путь — ссылка с кодом */
     if((j.can||{})[pg]){const v=document.createElement('div');v.className='t';v.style.flexWrap='wrap';const bt=document.createElement('button');bt.className=lo?'':'y';bt.textContent=lo?'Войти заново':'Войти по подписке';
       bt.onclick=async()=>{bt.disabled=true;await post('/ais/login',{prog:pg});ais()};v.append(bt);
-      if(lo||(j.ver||{})[pg]){const up=document.createElement('button');up.textContent='Обновить '+SUBN[kind][1]+(j.app?' (около 160 МБ)':'');up.onclick=async()=>{up.disabled=true;await post('/ais/update',{prog:pg});ais()};v.append(up)}
+      const cv=(j.ver||{})[pg],lv=(j.latest||{})[pg];/* кнопка — только если есть новая версия (запрос 33, решение 11) */
+      const inst=lg&&lg.st==='install';
+      if((j.upd||{})[pg]&&!inst){const up=document.createElement('button');up.textContent='Обновить '+SUBN[kind][1]+' до '+lv+(j.app?' (около 160 МБ)':'');up.onclick=async()=>{up.disabled=true;AERR[pg]='';let r=null;try{r=await post('/ais/update',{prog:pg})}catch(e){r={error:'нет связи с помощником'}}if(r&&r.error)AERR[pg]=r.error;ais()};v.append(up)}
+      else if(cv&&!inst&&!(lg&&lg.st==='done')){const m=document.createElement('span');m.className='m';m.textContent='версия '+cv+(lv?' — последняя':'');v.append(m)}
+      if(AERR[pg]){const m=document.createElement('span');m.className='m';m.textContent=AERR[pg];v.append(m)}
       if(lg){const m=document.createElement('span');m.className='m';m.textContent=lg.msg+((j.ver||{})[pg]&&lg.st==='done'?' · версия '+j.ver[pg]:'');v.append(m);
         if(lg.st==='wait'&&lg.url){const a=document.createElement('a');a.href=lg.url;a.target='_blank';a.rel='noopener';a.textContent='Открыть страницу входа';v.append(a);if(j.app&&OPENED!==lg.url){OPENED=lg.url;location.href=lg.url}}
         if(lg.st==='wait'&&!lg.url&&lg.alt){const a=document.createElement('a');a.href=lg.alt;a.target='_blank';a.rel='noopener';a.textContent='Открыть страницу входа (с кодом)';v.append(a);
@@ -218,12 +223,12 @@ const row=(kind,title,c)=>{const w=document.createElement('div');w.style.marginT
 (j.conns||[]).filter(c=>c.kind==='other').forEach(c=>row('other',c.name+' ('+c.url+')',c))}
 document.getElementById('xa').onclick=async()=>{const v=i=>document.getElementById(i).value;const r=await post('/ais/set',{kind:'other',add:true,name:v('xn'),url:v('xu'),fmt:v('xf'),apikey:v('xk')});
 document.getElementById('xe').textContent=r.error||'';if(!r.error){['xn','xu','xk'].forEach(i=>{document.getElementById(i).value=''});ais()}};
-ais();setInterval(async()=>{const st=JSON.stringify(Object.values((await (await fetch('/ais?key='+K)).json()).login||{}).map(x=>[x.st,x.msg,x.url,x.alt,x.code]));if(st!==AIT){if(AIT!==null)ais();AIT=st}},1500);
+ais();setInterval(async()=>{const J=await (await fetch('/ais?key='+K)).json();const st=JSON.stringify([Object.values(J.login||{}).map(x=>[x.st,x.msg,x.url,x.alt,x.code]),J.upd,J.latest]);if(st!==AIT){if(AIT!==null)ais();AIT=st}},1500);
 /* браузер для агентов (запрос 44): ход установки, сессии; картинка страницы — нажатия и ввод самого пользователя (вход в аккаунт); пока вводит — агент ждёт */
 let BS='',BT=null;const bpost=b=>post('/brin',Object.assign({s:BS},b)).then(r=>{if(r&&r.error)document.getElementById('be').textContent=r.error;setTimeout(bshot,300)});
 async function brs(){let j;try{j=await (await fetch('/brs?key='+K)).json()}catch(e){return}const c=document.getElementById('bc'),m=document.getElementById('bm'),l=document.getElementById('bl'),ch=j.chr||{},L=j.sessions||[];
 if(!j.on&&!L.length){c.style.display='none';return}c.style.display='';
-m.textContent=ch.st==='install'?'Ставится сам: '+ch.msg+(ch.m?' ('+ch.mb+' из '+ch.all+' МБ)':''):ch.st==='error'?'Не поставился: '+ch.err+'. Поставится снова, когда агенту понадобится браузер.':ch.st==='ready'?'Chromium '+ch.ver+' готов. Чтобы самому войти в аккаунт, выберите сессию агента: нажимайте по картинке страницы и печатайте. Пока вы вводите, агент в этой сессии ждёт; «Готово» — отдать агенту.':j.on?'Поставится сам, когда агенту понадобится браузер: около 272 МБ, в том числе по мобильному интернету.':'';
+m.textContent=ch.st==='install'?'Ставится сам: '+ch.msg+(ch.m?' ('+ch.mb+' из '+ch.all+' МБ)':''):j.old?'Браузер для агентов нужен DMM Helper сборки 5 или новее: обновите DMM Helper.':ch.st==='error'?'Не поставился: '+ch.err+(j.fails<j.max?'. Попробую снова через 30 минут.':'. Поставлю, когда агенту понадобится браузер.'):ch.st==='ready'?'Chromium '+ch.ver+' готов. Чтобы самому войти в аккаунт, выберите сессию агента: нажимайте по картинке страницы и печатайте. Пока вы вводите, агент в этой сессии ждёт; «Готово» — отдать агенту.':j.on?(j.fails>=j.max?'Поставлю, когда агенту понадобится браузер: около 272 МБ, в том числе по мобильному интернету.':'Ставится сам вскоре после запуска помощника: около 272 МБ, в том числе по мобильному интернету.'):'';
 l.textContent='';L.forEach(x=>{const b=document.createElement('button');b.textContent=x.name+' — '+(x.title||x.url||'пустая страница')+(x.manual?' (вы вводите)':'');if(x.k===BS)b.className='y';b.onclick=()=>{BS=BS===x.k?'':x.k;brs();bshow()};l.append(b)});
 if(BS&&!L.some(x=>x.k===BS)){BS='';bshow()}}
 function bshow(){const v=document.getElementById('bv');if(!BS){v.textContent='';clearInterval(BT);BT=null;return}
@@ -713,6 +718,13 @@ async function interp(f, ld) {
       w.write(ld); await fh.write(w, 0, sz, off); return; }
     throw new Error('в программе нет загрузчика'); } finally { await fh.close(); }
 }
+// последняя версия программы в npm (запрос 33, решение 11): описание пакета <пакет>/latest, когда открыто окно; не чаще раза в 6 часов, не удалось — через 5 минут
+const ALAT = {};
+const aiLatest = k => { const x = ALAT[k] || (ALAT[k] = {v: '', at: 0, ok: false, p: null}); const pkg = DMMAPP ? (k === 'claude' ? '@anthropic-ai/claude-code-linux-arm64-musl' : '@openai/codex') : AIPKG[k];
+  if (pkg && !x.p && Date.now() - x.at > (x.ok ? 6 * 3600000 : 5 * 60000)) x.p = aGet(NPMR + pkg + '/latest', 4e6).then(t => { x.v = String(JSON.parse(t).version || ''); x.ok = !!x.v; }, () => { x.ok = false; }).finally(() => { x.at = Date.now(); x.p = null; });
+  return x.v; };
+// версия a новее b: числа major.minor.patch
+const verNew = (a, b) => { const q = v => String(v || '').split(/[.+-]/).slice(0, 3).map(n => parseInt(n, 10) || 0), A = q(a), B = q(b); for (let i = 0; i < 3; i++) if (A[i] !== B[i]) return A[i] > B[i]; return false; };
 // поставить или обновить программу: телефон — сам из npm (и загрузчик musl для Claude Code); компьютеры — npm рядом с Node.js
 let AIQ = Promise.resolve();
 function aiInstall(k, say) { const r = AIQ.then(() => aiInst(k, say)); AIQ = r.catch(() => {}); return r; } // по одной: npm в одну папку
@@ -963,6 +975,7 @@ async function brBin(name) {
     const j = await (await get(CFT_JSON)).json(), d = ((((j.channels || {}).Stable || {}).downloads || {}).chrome || []).find(x => x.platform === CFT_PF);
     if (!d) throw new Error('нет Chrome for Testing для ' + CFT_PF);
     const r = await get(d.url, {timeout: 900000}); if (!r.ok) throw new Error('браузер не скачался: ' + r.status);
+    const sz = +r.headers.get('content-length') || 0; if (sz) console.log('Браузер для агентов: скачиваю ' + Math.round(sz / 1048576) + ' МБ');
     const tmp = CFT_OWN + '-tmp'; await fs.rm(tmp, {recursive: true, force: true}); await unzip(Buffer.from(await r.arrayBuffer()), tmp);
     await fs.rm(CFT_OWN, {recursive: true, force: true}); await fs.rename(tmp, CFT_OWN); console.log('Браузер установлен.'); return {name: 'Chrome for Testing', bin: CFT_BIN(CFT_OWN)};
   })().finally(() => { cftP = null; }));
@@ -1126,8 +1139,26 @@ async function chrInstall() {
   for (const d of ['include', 'share/doc', 'share/man', 'share/info', 'lib/pkgconfig', 'lib/cmake']) await fs.rm(path.join(root, d), {recursive: true, force: true});
   for (const f of await fs.readdir(path.join(root, 'lib')).catch(() => [])) if (/^python\d/.test(f) || /\.a$/.test(f)) await fs.rm(path.join(root, 'lib', f), {recursive: true, force: true});
   await fs.writeFile(path.join(TXD, 'ok'), P.chromium.Version); CHR.st = 'ready'; CHR.ver = P.chromium.Version; txLog('готов: Chromium ' + P.chromium.Version);
+  if (brFails()) { cfg.brFail.n = 0; await saveCfg(); } // поставился — счётчик неудач самоустановки заново (запрос 44, решение 2)
 }
 const chrReady = async () => { if (CHR.st === 'ready') return true; if (chrP) return false; if (await exists(path.join(TXD, 'ok')) && await exists(txBin())) { CHR.st = 'ready'; CHR.ver = (await fs.readFile(path.join(TXD, 'ok'), 'utf8')).trim(); return true; } return false; };
+// браузер для агентов есть всегда (запрос 44, решение 2): рабочий процесс сам ставит его через 30 с после запуска (DMM Helper — Chromium Termux, компьютер без своего браузера — Chrome for Testing);
+// неудача — снова через 30 минут; после трёх подряд — только когда агенту нужна сессия. Счётчик — в настройках, сбрасывается удачей и новой версией помощника. DMM_BR_AUTO=0 — выключено (тесты)
+const BRA_MAX = 3;
+const brFails = () => { if (!cfg.brFail || cfg.brFail.v !== VERSION) cfg.brFail = {v: VERSION, n: 0}; return cfg.brFail.n; };
+async function brAuto() {
+  if (process.env.DMM_BR_AUTO === '0') return; brFails();
+  if (TXON && await chrReady()) { if (cfg.brFail.n) { cfg.brFail.n = 0; await saveCfg(); } return; } // уже стоит (в том числе поставлен по запросу агента)
+  if (brFails() >= BRA_MAX) return;
+  let ok = false;
+  try {
+    if (TXON) { if (DMMAPP && APKV < 5) return; if (await chrReady()) ok = true;
+      else { if (!chrP) chrP = chrInstall().catch(e => { CHR.st = 'error'; CHR.err = String((e && e.message) || e); txLog('ошибка: ' + CHR.err); }).finally(() => { chrP = null; }); await chrP; ok = CHR.st === 'ready'; } }
+    else { if (TERMUX || !CFT_PF) return; const L = await brList(), f = L[0]; if (f && (f.name !== 'Chrome for Testing' || await exists(f.bin))) return; await brBin(''); ok = true; }
+  } catch (e) { console.log('Браузер для агентов не поставился: ' + ((e && e.message) || e)); }
+  if (ok) { if (cfg.brFail.n) { cfg.brFail.n = 0; await saveCfg(); } return; }
+  cfg.brFail.n++; await saveCfg(); if (cfg.brFail.n < BRA_MAX) setTimeout(brAuto, 30 * 60000).unref();
+}
 // браузер для сессии: готов — он; нет — установка в фоне, агенту — понятный ответ
 async function chrBin() {
   if (DMMAPP && APKV < 5) throw new Error('браузер для агентов нужен DMM Helper сборки 5 или новее: обновите DMM Helper');
@@ -2428,7 +2459,8 @@ async function win(req, res, u, origin) {
   // браузер для агентов (запрос 44, решение 1): ход установки, сессии, картинка страницы и ввод самого пользователя (вход в аккаунт) — только окну
   if (u.pathname === '/brs' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
     const L = []; for (const [k, x] of BR) if (!x.dead) { let pg = {}; try { pg = await brPage(x); } catch (e) {} L.push({k, name: x.id.split('|').pop(), site: x.o, url: pg.url || '', title: pg.title || '', manual: x.manual > Date.now()}); }
-    return send(res, 200, {on: TXON, chr: {st: CHR.st, msg: CHR.msg, n: CHR.n, m: CHR.m, mb: Math.round(CHR.mb / 1048576), all: Math.round(CHR.all / 1048576), err: CHR.err, ver: CHR.ver || ''}, sessions: L}); }
+    if (TXON && CHR.st === 'none') await chrReady(); // после перезапуска: уже стоит — «готов»
+    return send(res, 200, {on: TXON, old: DMMAPP && APKV < 5, fails: brFails(), max: BRA_MAX, chr: {st: CHR.st, msg: CHR.msg, n: CHR.n, m: CHR.m, mb: Math.round(CHR.mb / 1048576), all: Math.round(CHR.all / 1048576), err: CHR.err, ver: CHR.ver || ''}, sessions: L}); }
   if (u.pathname === '/brshot' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
     const x = BR.get(String(u.searchParams.get('s') || '')); if (!x || x.dead) return send(res, 404, {error: 'нет такой сессии'});
     const m = await x.c.send('Page.getLayoutMetrics'), v = m.cssVisualViewport || m.visualViewport, r = await x.c.send('Page.captureScreenshot', {format: 'jpeg', quality: 60});
@@ -2461,7 +2493,8 @@ async function win(req, res, u, origin) {
   if (u.pathname === '/ais' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
     const lg = {}; for (const [k, L] of Object.entries(LOGIN)) lg[k] = {st: L.st, msg: L.msg, url: L.url, alt: L.code || Date.now() - (L.t0 || 0) > (L.url ? 60000 : 20000) ? L.alt : '', code: L.code};
     const can = {}; for (const k of Object.keys(AIS)) can[k] = aiCan(k); const ver = {}; for (const k of Object.keys(AIS)) ver[k] = (await fs.readFile(path.join(AIDIR, k + '.ver'), 'utf8').catch(() => '')).trim();
-    return send(res, 200, {app: DMMAPP, apk: APKV, can, ver, login: lg, logged: cfg.aiLogin || {}, sub: await aiList(), conns: AKEYS.conns.map(c => ({name: c.name, kind: c.kind, url: c.url, fmt: c.fmt, model: c.model || '', models: c.models || [], has: !!c.key}))}); }
+    const latest = {}, upd = {}; for (const k of Object.keys(AIS)) if (can[k] && ver[k]) { latest[k] = aiLatest(k); upd[k] = !!latest[k] && verNew(latest[k], ver[k]); } /* новая версия есть — кнопка «Обновить» (решение 11) */
+    return send(res, 200, {app: DMMAPP, apk: APKV, can, ver, latest, upd, login: lg, logged: cfg.aiLogin || {}, sub: await aiList(), conns: AKEYS.conns.map(c => ({name: c.name, kind: c.kind, url: c.url, fmt: c.fmt, model: c.model || '', models: c.models || [], has: !!c.key}))}); }
   if (u.pathname === '/ais/set' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
     const k = KDEF[b.kind] ? b.kind : 'other', d = KDEF[k] || {}, name = k === 'other' ? String(b.name || '').trim() : d.name;
     if (!/^[^\n<>]{1,40}$/.test(name)) return send(res, 400, {error: 'нужно название до 40 знаков'});
@@ -2890,7 +2923,8 @@ serve(false).listen(PORT, '127.0.0.1', () => {
   newCode();
   LIMP.then(L => { if (L.length) console.log('Ограничения на этом устройстве:\n - ' + L.join('\n - ') + '\n'); });
   tunnel(); setInterval(tunnel, 10000).unref();
-  if (!NOUPD && process.env.DMM_WORKER === '1') { setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY || 20000).unref(); setInterval(updCheck, 6 * 3600000).unref(); setTimeout(apkCheck, 25000).unref(); setInterval(apkCheck, 6 * 3600000).unref(); }
+  if (!NOUPD && process.env.DMM_WORKER === '1') { setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY || 20000).unref(); setInterval(updCheck, 6 * 3600000).unref(); setTimeout(apkCheck, 25000).unref(); setInterval(apkCheck, 6 * 3600000).unref(); setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); }
+  else if (process.env.DMM_BR_AUTO === '1') setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); // тест: сам ставит и без рабочего процесса
 });
 // проверка обновления: файл помощника из корня репозитория Helpers; версия новее — сохраняется (только владельцу), проверяется синтаксис;
 // нет работы (запросов, заданий, сессий браузера и приложений, запросов разрешения) — выход с кодом 75, обёртка запускает новую
