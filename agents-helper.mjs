@@ -35,7 +35,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 18;
+const VERSION = 19;
 const PORT = +opt('port', 47321);
 const ORIGINS = all('origin');
 const ANY = ORIGINS.includes('*'); // «--origin *» — любой сайт: интерфейс открывают где угодно (на ПК из файла, в claude.ai, в ChatGPT); вход — кодом из окна или паролем сети
@@ -70,6 +70,10 @@ async function updWrap() {
 function updParent() { setInterval(() => { try { process.kill(process.ppid, 0); } catch (e) { process.exit(0); } }, 5000).unref(); }
 if (!NOUPD && process.env.DMM_WORKER !== '1') await updWrap();
 if (process.env.DMM_WORKER === '1') updParent();
+// ключ строк запросов разрешения от службы DMM Helper (запрос 9, решение 11): только этот процесс; дочерние процессы его не получают
+const ASKK = /^[0-9a-f]{32,64}$/.test(process.env.DMM_ASK || '') ? process.env.DMM_ASK : ''; delete process.env.DMM_ASK;
+let NFY = null; // уведомления DMM Helper: true — включены, false — выключены, null — неизвестно (не Android)
+const askOut = l => { if (ASKK) process.stdout.write('@dmm-ask' + l.replace(/^(-end)?/, '$&:' + ASKK) + '\n'); };
 
 // ---------- состояние: привязанные сайты (токены) и правила «разрешить всегда»
 let cfg = {tokens: {}, rules: []};
@@ -100,10 +104,11 @@ function ask(origin, kind, title, detail, ruleKey) {
   if (ruleKey && cfg.rules.some(r => r.origin === origin && r.kind === kind && r.key === ruleKey)) return Promise.resolve('always');
   return new Promise(resolve => {
     const id = crypto.randomBytes(8).toString('hex');
-    const t = setTimeout(() => { if (pending.delete(id)) resolve('deny'); }, 5 * 60 * 1000);
-    pending.set(id, {id, origin, kind, title, detail, ruleKey, at: Date.now(), done: a => { clearTimeout(t); pending.delete(id);
+    const t = setTimeout(() => { if (pending.delete(id)) { askOut('-end ' + id); resolve('deny'); } }, 5 * 60 * 1000);
+    pending.set(id, {id, origin, kind, title, detail, ruleKey, at: Date.now(), done: a => { clearTimeout(t); if (pending.delete(id)) askOut('-end ' + id);
       if (a === 'always' && ruleKey) { cfg.rules.push({origin, kind, key: ruleKey}); saveCfg(); } resolve(a); }});
     console.log('\nЖдёт разрешения: ' + title + '\n  ' + detail.split('\n').join('\n  ') + '\n  Окно разрешений: ' + SELF[0] + '/');
+    askOut(' ' + JSON.stringify({id, title, origin, always: !!ruleKey}));
     openWindow();
   });
 }
@@ -113,6 +118,11 @@ async function sesAsk(o, title, detail, start) {
   const m = mode(); if (m === 'auto' || (m === 'session' && !start)) return;
   if ((await ask(o, 'session', title, detail)) === 'deny') throw new Error('запрещено пользователем');
 }
+// фоновый обработчик окна: кнопки уведомления — ответ в /approve с ключом окна; нажатие на уведомление — открыть окно
+const SW_JS = `self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('notificationclick',e=>{const n=e.notification,d=n.data||{};n.close();
+if(e.action==='once'||e.action==='deny')e.waitUntil(fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:d.key,id:d.id,answer:e.action})}).catch(()=>{}));
+else e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(l=>{for(const c of l)if(new URL(c.url).pathname==='/')return c.focus();return self.clients.openWindow('/')}))});`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const PAGE = (d, lim) => `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Помощник DMM — разрешения</title>
 <style>:root{color-scheme:light dark;--bg:#f6f5f2;--fg:#1d1d1b;--card:#fff;--line:#d9d6cf;--acc:#c2410c}@media(prefers-color-scheme:dark){:root{--bg:#1b1a18;--fg:#eceae4;--card:#262522;--line:#3a3833;--acc:#fb923c}}
@@ -120,14 +130,15 @@ body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans
 .c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:8px;font-size:13px}
 button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}</style></head>
 <body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
+<div id="nh"></div><div id="l"></div>
 <div class="c"><div id="a"></div><div>Код подключения: <b id="c"></b> <span class="m" id="t"></span></div><button id="n">Новый код</button></div>
 <div class="c"><b>Свой постоянный адрес</b><div class="m">Адрес Cloudflare меняется при каждом запуске. Постоянный адрес — пересылка Cloudflare (бесплатный Worker на workers.dev, код — кнопка «Код пересылки») или свой туннель или домен на порт ${PORT} этого устройства. Впишите его: страница и коннектор claude.ai будут ходить по нему, а по своему туннелю или домену — и устройства сети. Пусто — только Cloudflare.</div><div class="t"><span><input id="ow" placeholder="https://…" style="width:100%;box-sizing:border-box"></span><button id="os">Сохранить</button></div><div class="m" id="oe"></div><div id="rs"></div><button id="rc">Код пересылки</button><div id="rb" hidden><textarea id="rt" readonly rows="8" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea><button id="ry">Скопировать</button> <span class="m" id="re"></span></div><div class="m" id="lw"></div></div>
 <div class="c"><b>Подтверждения</b><div id="md"></div></div>
 <div class="c"><b>Свои инструменты</b><div id="tl"></div><div class="f"><input id="tn" placeholder="Название"><input id="td" placeholder="Описание — что делает"><input id="tf" placeholder="Папка, например /home/me/tools/report"><input id="tm" placeholder="Главный файл, например main.py"><button id="ta" class="y">Добавить</button> <span class="m" id="te"></span></div></div>
-${lim.length ? '<div class="c"><b>Ограничения на этом устройстве</b><ul>' + lim.map(x => '<li>' + esc(x).replace(/--[a-z-]+/g, '<code>$&</code>') + '</li>').join('') + '</ul></div>' : ''}<div id="l"></div></main>
+${lim.length ? '<div class="c"><b>Ограничения на этом устройстве</b><ul>' + lim.map(x => '<li>' + esc(x).replace(/--[a-z-]+/g, '<code>$&</code>') + '</li>').join('') + '</ul></div>' : ''}</main>
 <script>const K=${JSON.stringify(KEY)};const l=document.getElementById('l');
 let ln='';async function cd(){try{const j=await (await fetch('/code?key='+K)).json();document.getElementById('c').textContent=j.lock?'подождите минуту':j.code||'—';
-document.getElementById('t').textContent=j.code&&!j.lock?'ещё '+Math.ceil(j.left/60)+' мин':'';const n=j.net,s=JSON.stringify(n);if(s===ln)return;ln=s;const a=document.getElementById('a');a.textContent='';
+if(j.nfy!==NF){NF=j.nfy;nh()}document.getElementById('t').textContent=j.code&&!j.lock?'ещё '+Math.ceil(j.left/60)+' мин':'';const n=j.net,s=JSON.stringify(n);if(s===ln)return;ln=s;const a=document.getElementById('a');a.textContent='';
 if(n.url){const b=document.createElement('b'),c=document.createElement('b');b.textContent=n.use?n.own:n.url;c.textContent=n.mcp;a.append('Адрес для страницы: ',b,document.createElement('br'));if(n.use){const f=document.createElement('span');f.className='m';f.textContent='Адрес Cloudflare: '+n.url;a.append(f,document.createElement('br'))}a.append('Коннектор claude.ai: ',c,document.createElement('br'),n.chk==='ok'?'Проверка из интернета: адрес работает':n.chk?'Проверка из интернета: '+n.chk+' — страница и коннектор claude.ai сюда не дойдут':'Проверка из интернета: идёт…')}else a.append(n.msg);
 const ow=document.getElementById('ow');if(!ow.dataset.set){ow.value=n.own||'';ow.dataset.set='1'}const rs=document.getElementById('rs');rs.textContent=n.own&&n.relay?(n.rel==='ok'?'Пересылка: адрес помощника передан':'Пересылка: '+(n.rel?n.rel.replace(/^пересылка /,''):'передаю адрес…')):'';if(n.own&&n.ochk){const d=document.createElement('div');d.className='m';d.textContent=n.ochk==='ok'?'Проверка постоянного адреса: работает':'Проверка постоянного адреса: '+n.ochk;rs.append(d)}
 document.getElementById('lw').textContent=n.lan&&n.lan.length?'Домашняя сеть: устройства сети связываются и по '+n.lan.join(', '):''}catch(e){}}cd();setInterval(cd,2000);
@@ -143,7 +154,16 @@ async function tick(){let p=[];try{p=await (await fetch('/pending?key='+K)).json
 if(!p.length){const d=document.createElement('div');d.className='c m';d.textContent='Запросов на разрешение нет. Окно можно не закрывать.';l.append(d)}
 p.forEach(x=>{const d=document.createElement('div');d.className='c';const h=document.createElement('b');h.textContent=x.title;const s=document.createElement('div');s.className='m';s.textContent='Сайт: '+x.origin;
 const pr=document.createElement('pre');pr.textContent=x.detail;d.append(h,s,pr);[['once','Разрешить','y'],['always','Разрешить всегда',''],['deny','Запретить','']].forEach(([a,t,c])=>{if(a==='always'&&!x.always)return;const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=()=>go(x.id,a);d.append(b)});l.append(d)});
-document.title=(p.length?'('+p.length+') ':'')+'Помощник DMM'}
+document.title=(p.length?'('+p.length+') ':'')+'Помощник DMM';ntf(p)}
+/* уведомления браузера (запрос 9, решение 11): фоновый обработчик окна; на Android (Chrome) — без кнопок, их там можно нажать на заблокированном экране */
+const NS='Notification' in window&&'serviceWorker' in navigator&&window.isSecureContext,AND=/Android/i.test(navigator.userAgent);let SW=null,NF=null;
+if(NS)navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then(r=>{SW=r;nh()}).catch(()=>{});
+function nh(){const h=document.getElementById('nh');h.textContent='';const c=document.createElement('div');c.className='c m';
+if(NF===false){c.textContent='Уведомления выключены: запросы разрешения — только здесь. Включить: Настройки Android → Приложения → DMM Helper → Уведомления.';h.append(c);return}
+if(NF!==null||!NS||!SW)return;if(Notification.permission==='denied'){c.textContent='Уведомления запрещены в браузере: разрешите их для этого адреса в настройках сайта (значок слева от адреса).';h.append(c)}
+else if(Notification.permission==='default'){const b=document.createElement('button');b.textContent='Включить уведомления';b.onclick=async()=>{await Notification.requestPermission();nh()};c.append('Запросы разрешения могут приходить уведомлением, пока это окно открыто. ',b);h.append(c)}}
+async function ntf(p){if(!SW||NF!==null||Notification.permission!=='granted')return;let ex=[];try{ex=await SW.getNotifications()}catch(e){}const ids=new Set(p.map(x=>x.id)),has=new Set(ex.map(n=>n.tag));
+ex.forEach(n=>{if(!ids.has(n.tag))n.close()});p.forEach(x=>{if(!has.has(x.id))SW.showNotification(x.title,{body:'Сайт: '+x.origin,tag:x.id,requireInteraction:true,data:{id:x.id,key:K},actions:AND?[]:[{action:'once',title:'Разрешить'},{action:'deny',title:'Запретить'}]}).catch(()=>{})})}
 async function tls(){let t=[];try{t=await (await fetch('/tools?key='+K)).json()}catch(e){}const b=document.getElementById('tl');b.textContent='';
 t.forEach(x=>{const d=document.createElement('div');d.className='t';const s=document.createElement('span');s.textContent=x.name+' — '+x.dir+' · '+x.main;const r=document.createElement('button');r.textContent='Удалить';
 r.onclick=()=>{r.textContent='Удалить?';const y=document.createElement('button');y.textContent='Да';y.onclick=async()=>{await fetch('/tool/del',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,id:x.id})});tls()};const n=document.createElement('button');n.textContent='Нет';n.onclick=tls;d.replaceChildren(s,y,n)};d.append(s,r);b.append(d)})}
@@ -193,8 +213,10 @@ async function device() {
 }
 const rdf = f => fs.readFile(f, 'utf8').catch(() => null);
 // Android: счётчики сети с начала работы устройства — от приложения (TrafficStats) строками «net <приём> <передача>» во входе процесса (/proc/net приложениям закрыт)
-const ANET = {}, ANETP = new Promise(ok => { if (process.platform !== 'android' || process.stdin.isTTY) return ok(); let b = '';
-  process.stdin.setEncoding('utf8'); process.stdin.on('data', x => { b += x; let i; while ((i = b.indexOf('\n')) >= 0) { const f = b.slice(0, i).split(' '); b = b.slice(i + 1); if (f[0] === 'net') { ANET.rx = +f[1]; ANET.tx = +f[2]; ok(); } } }).on('end', ok).on('error', ok);
+const ANET = {}, ANETP = new Promise(ok => { if ((process.platform !== 'android' && !ASKK) || process.stdin.isTTY) return ok(); if (process.platform !== 'android') ok(); let b = '';
+  process.stdin.setEncoding('utf8'); process.stdin.on('data', x => { b += x; let i; while ((i = b.indexOf('\n')) >= 0) { const f = b.slice(0, i).split(' '); b = b.slice(i + 1); if (f[0] === 'net') { ANET.rx = +f[1]; ANET.tx = +f[2]; ok(); }
+    else if (f[0] === 'nfy' && ASKK) NFY = f[1] !== 'off';
+    else if (f[0] === 'ask' && ASKK && ['once', 'always', 'deny'].includes(f[2])) { const x = pending.get(f[1]); if (x) x.done(f[2]); } } }).on('end', ok).on('error', ok);
   setTimeout(ok, 3000).unref(); });
 // счётчики с начала работы устройства: байты сети; загрузка GPU, %
 async function counters() {
@@ -1858,11 +1880,12 @@ async function win(req, res, u, origin) {
   if (u.pathname === '/'&& req.method === 'GET') return send(res, 200, PAGE(await DEVP, await LIMP), 'text/html; charset=utf-8');
   const own = k => k === KEY && (!origin || SELF.includes(origin));
   if (u.pathname === '/code' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
-    const on = codeOn(); return send(res, 200, {code: on ? code : '', left: on ? Math.round((codeTill - Date.now()) / 1000) : 0, lock: Date.now() < lockTill, net: {url: NET.url, msg: NET.msg, chk: NET.chk, reg: NET.reg, mcp: NET.url ? (ownUse() ? cfg.own : NET.url) + '/connector/' + cfg.mcpKey : '', own: cfg.own || '', use: ownUse(), relay: isRelay(), rel: NET.rel, ochk: NET.ochk, port: PORT, lan: lanUrls()}}); }
+    const on = codeOn(); return send(res, 200, {code: on ? code : '', left: on ? Math.round((codeTill - Date.now()) / 1000) : 0, lock: Date.now() < lockTill, nfy: NFY, net: {url: NET.url, msg: NET.msg, chk: NET.chk, reg: NET.reg, mcp: NET.url ? (ownUse() ? cfg.own : NET.url) + '/connector/' + cfg.mcpKey : '', own: cfg.own || '', use: ownUse(), relay: isRelay(), rel: NET.rel, ochk: NET.ochk, port: PORT, lan: lanUrls()}}); }
   // свой постоянный адрес (запрос 30, решение 11): https-адрес, который пользователь сам направил на порт помощника; пусто — убрать
   if (u.pathname === '/own' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
     const v = String(b.url || '').trim().replace(/\/+$/, ''); if (v && !okNet(v)) return send(res, 400, {error: 'нужен адрес https://имя…'});
     if (cfg.own !== v) { cfg.own = v; if (cfg.relay !== v) cfg.relay = ''; NET.rel = ''; NET.ochk = ''; await saveCfg(); } relayTell().catch(() => {}); return send(res, 200, {ok: true, own: v}); }
+  if (u.pathname === '/sw.js' && req.method === 'GET') return send(res, 200, SW_JS, 'text/javascript; charset=utf-8');
   if (u.pathname === '/relay.js' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, RELAY_JS, 'text/plain; charset=utf-8'); }
   if (u.pathname === '/newcode' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); newCode(); return send(res, 200, {ok: true}); }
   if (u.pathname === '/pending' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
