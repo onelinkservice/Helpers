@@ -699,7 +699,7 @@ button.icb.mdel{width:28px;height:28px}
 <script>
 const SRC0=document.documentElement.outerHTML;/* код страницы — Ассистент читает его по частям */
 /* номер версии интерфейса (запрос 45, решение 3): равен верхней записи helper/changes/page.json — это проверяет helper/release.js */
-const APP_VER=2;
+const APP_VER=3;
 /* ========== ДВИЖОК: начало раздела (запрос 46, решение 1). Обработка без окон: ядро, адаптеры, данные, движок, приложение.
    Сюда не входят Dev, Fon и окна (View*, UI) — они после раздела. Страницы и браузера раздел касается только в адаптерах ========== */
 /* ---------- адаптеры места запуска (запрос 46, решение 1): всё, чем раздел движка касается страницы и браузера, — только здесь.
@@ -3697,9 +3697,49 @@ function pcTools(logf,all,say,dev,d,bo){say=say||(m=>Bus.emit('say',{m}));
       const call=b=>c(i,'/app',Object.assign({session:sid(i)},b));return call({op:'read'}).then(j=>j.noui?look(call,''):(j.title?j.title+'\n':'')+j.text)}),
     T('app_shot','Приложение: снимок окна — файл PNG в рабочей папке устройства.',PA(),['session'],A('shot')),
     T('app_close','Приложение: закрыть сессию — закрыть приложение.',PA(),['session'],A('close')),
+    ...phoneTools(T,S,dev,jrun),
     ...mine().map(t=>T('pc_tool_'+t.id,'['+t.name+'] '+String(t.description||''),{args:{type:'string',title:'аргументы',description:'аргументы командной строки'},input:{type:'string',title:'ввод',description:'текст на стандартный ввод'}},[],i=>c(i,'/tool',{id:t.id,args:i.args,input:i.input})))
   ];
 }
+/* возможности телефона (запрос 49, решение 5): инструменты phone_… — только для того, что на устройстве с DMM Helper сборки 6+ «Можно» в «Разрешениях» его окна (помощник сообщает их в /info, поле hw);
+   вызов — /hw на такое устройство: указанное, устройство шага или первое, у которого эта возможность есть; файлы — в рабочей папке устройства */
+const HW_SPEC={
+  camera:['Камера телефона: сделать фото (facing: back — задняя, front — передняя); файл JPEG в рабочей папке.',{photo:1},{facing:'back или front',file:'путь файла в рабочей папке (необязательно)'}],
+  video:['Камера телефона: записать видео заданной длины (sec, до 600) со звуком.',{video:1},{sec:'секунд',facing:'back или front',file:'путь файла'}],
+  mic:['Микрофон телефона: записать звук заданной длины (sec, до 3600) в файл .m4a.',{record:1},{sec:'секунд',file:'путь файла'}],
+  speech:['Распознать речь с микрофона телефона (sec — сколько слушать, до 60; lang — язык, например ru-RU).',{listen:1},{sec:'секунд',lang:'язык'}],
+  sound:['Звук телефона: play — проиграть файл из рабочей папки; say — сказать текст голосом телефона.',{play:1,say:1},{file:'путь файла',text:'текст',lang:'язык'}],
+  location:['Местоположение телефона: now — где сейчас (timeout_s); last — последнее известное; track_start — писать маршрут в CSV раз в every_s секунд; track_stop — остановить (id).',{now:1,last:1,track_start:1,track_stop:1},{timeout_s:'секунд ждать',every_s:'раз в секунд',id:'номер записи',file:'путь файла'}],
+  sensors:['Датчики телефона: list — список; read — значения за sec секунд (types — короткие имена из списка, например accelerometer, pressure); record — писать в CSV (every_ms); stop — остановить (id). Давление даёт и высоту.',{list:1,read:1,record:1,stop:1},{types:'список типов через запятую',sec:'секунд',every_ms:'раз в мс',id:'номер записи',file:'путь файла'}],
+  steps:['Шаги: read — счётчик шагов с включения телефона за sec секунд; record — писать в CSV; stop.',{read:1,record:1,stop:1},{sec:'секунд',every_ms:'раз в мс',id:'номер записи',file:'путь файла'}],
+  body:['Датчики тела телефона (пульс): read за sec секунд; record; stop.',{read:1,record:1,stop:1},{sec:'секунд',id:'номер записи',file:'путь файла'}],
+  bluetooth:['Bluetooth телефона: state, on, off, paired — сопряжённые, scan — устройства рядом за sec, gatt — устройство BLE (address; act: services, read, write; service, char — UUID; value — base64).',{state:1,on:1,off:1,paired:1,scan:1,gatt:1},{sec:'секунд',address:'адрес устройства',act:'services, read или write',service:'UUID службы',char:'UUID характеристики',value:'значение base64'}],
+  wifi:['Wi‑Fi телефона: state, info — текущая сеть, scan — сети рядом, on, off.',{state:1,info:1,scan:1,on:1,off:1},{}],
+  cell:['Мобильная сеть телефона: оператор, тип сети, сила сигнала.',{info:1},{}],
+  device:['Телефон: vibrate (ms), torch (on: true/false), volume — громкость, volume_set (stream: music, ring, alarm, notification, call; level).',{vibrate:1,torch:1,volume:1,volume_set:1},{ms:'миллисекунд',on:'true или false',stream:'поток',level:'уровень'}],
+  battery:['Батарея телефона: заряд, заряжается ли, температура.',{info:1},{}],
+  clip:['Положить текст в буфер обмена телефона.',{put:1},{text:'текст'}],
+  alarm:['Будильник (set: hour, minute, message) или таймер (timer: sec, message) в приложении часов телефона.',{set:1,timer:1},{hour:'час',minute:'минута',sec:'секунд',message:'подпись'}],
+  settings:['Яркость экрана телефона: get; set (level 0–255).',{get:1,set:1},{level:'0–255'}],
+  dnd:['Режим «Не беспокоить»: get; set (mode: all — выключен, priority, alarms, none).',{get:1,set:1},{mode:'режим'}],
+  contacts:['Контакты телефона: list (q — поиск, limit); add (name, phone, email).',{list:1,add:1},{q:'поиск',limit:'сколько',name:'имя',phone:'телефон',email:'почта'}],
+  calendar:['Календарь телефона: calendars; events (from_ms, to_ms); add (calendar_id, title, start_ms, end_ms, location, description).',{calendars:1,events:1,add:1},{from_ms:'начало, мс',to_ms:'конец, мс',calendar_id:'календарь',title:'название',start_ms:'начало, мс',end_ms:'конец, мс',location:'место',description:'описание'}],
+  sms:['СМС телефона: list (box: inbox или sent, q, limit); send (to, text) — пользователь подтверждает в окне помощника.',{list:1,send:1},{box:'inbox или sent',q:'поиск',limit:'сколько',to:'номер',text:'текст'}],
+  calls:['Звонки телефона: log (limit); answer — ответить на входящий; dial (number) — пользователь подтверждает в окне помощника.',{log:1,answer:1,dial:1},{limit:'сколько',number:'номер'}],
+  pfiles:['Файлы телефона (общие папки): list (dir — например DCIM/Camera или Download); copy_in (src — путь в общих папках, dst — в рабочей папке); copy_out (src — в рабочей папке, dst — в общих папках).',{list:1,copy_in:1,copy_out:1},{dir:'папка',src:'откуда',dst:'куда'}],
+  notifs:['Уведомления других приложений телефона: текущие и новые.',{list:1},{}],
+  usage:['Сколько времени в каком приложении телефона за days дней.',{stats:1},{days:'дней'}],
+  screenrec:['Видео экрана телефона заданной длины (sec, до 600); Android каждый раз спрашивает пользователя «Начать запись».',{rec:1},{sec:'секунд',file:'путь файла'}],
+  nfc:['NFC: прочитать метку или карту, поднесённую к телефону за sec секунд (окно DMM Helper попросит поднести).',{read:1},{sec:'секунд'}],
+  usb:['USB-устройства телефона через переходник: list; perm (device); read (device, iface, ep, len); write (device, iface, ep, data — base64). Android спрашивает про каждое устройство.',{list:1,perm:1,read:1,write:1},{device:'имя устройства из list',iface:'номер интерфейса',ep:'адрес точки обмена',len:'байт',data:'base64'}]};
+function phoneTools(T,S,dev,jrun){
+  const P=paired(),has=cap=>P.filter(h=>((sto(h.id).info||{}).hw||[]).includes(cap));
+  return Object.keys(HW_SPEC).filter(c=>has(c).length).map(cap=>{const [d,ops,pr]=HW_SPEC[cap],props={action:{type:'string',title:'действие',enum:Object.keys(ops)}};
+    for(const k in pr)props[k]=S(pr[k]);
+    return T('phone_'+cap,d,props,['action'],async i=>{const L=has(cap),w=dev||i.device,h=w?L.find(x=>x.id===w||lab(x)===w||(sto(x.id).info||{}).name===w):L[0];
+      if(!h)throw new Error(w?'у устройства «'+w+'» нет этой возможности или она «Нельзя» в «Разрешениях» его окна':'нет устройства с этой возможностью');
+      const args={};for(const k in pr)if(i[k]!=null&&i[k]!=='')args[k]=k==='types'?String(i[k]).split(/[\s,]+/).filter(Boolean):/^(sec|ms|level|limit|days|hour|minute|every_s|every_ms|timeout_s|iface|ep|len|calendar_id|from_ms|to_ms|start_ms|end_ms)$/.test(k)&&!isNaN(+i[k])?+i[k]:k==='on'?String(i[k])==='true':i[k];
+      return jrun(h,i,'/hw',{cap,op:i.action,args})})})}
 const hHas=dev=>{try{pick(dev);return true}catch(e){return false}};
 /* коннектор: в claude.ai — его название, иначе '' (известно после ответа claude.use) */
 mcn().then(m=>{if(m)emit()});

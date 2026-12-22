@@ -36,10 +36,11 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 25;
+const VERSION = 26;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 26, date: '2026-12-22', items: ['Разделы окна помощника сворачиваются (на телефоне свёрнуты, «Нейросети» открыты, пока вход не сделан).', 'Раздел «Разрешения»: что помощнику можно делать по просьбе агентов — переключатель «Можно / Нельзя» у каждой возможности; на телефоне с DMM Helper сборки 6 — камера, микрофон, местоположение, датчики, Bluetooth, Wi‑Fi, контакты, календарь, СМС, звонки и другие, с разрешением Android по кнопке.', 'Команды, свои инструменты и нейросети больше не получают ключ службы DMM Helper; окно помощника в DMM Helper открывается только в самом приложении.']},
   {v: 25, date: '2026-12-22', items: ['Окно помощника обновляется само после обновления или перезапуска помощника: кнопки входа в нейросети и остальные разделы больше не пропадают, закрывать и открывать DMM Helper не нужно.']},
   {v: 24, date: '2026-12-22', items: ['Браузер для агентов ставится сам сразу после запуска помощника, не дожидаясь агента (DMM Helper — около 272 МБ, в том числе по мобильному интернету; компьютер без своего браузера — Chrome for Testing); не поставился — снова через 30 минут.', 'Кнопка «Обновить Claude Code» и «Обновить Codex» — только когда вышла новая версия; иначе написано, что стоит последняя. Если помощник не может обновить сейчас, причина видна рядом с кнопкой.']},
   {v: 23, date: '2026-12-22', items: ['По адресу помощника открывается интерфейс DMM из Helpers: браузер сохраняет его и открывает без сети; сам помощник интерфейс не хранит и не отдаёт.', 'Страница по адресу помощника сразу предлагает войти в сеть устройств паролем.', 'В окне помощника — что изменилось после обновления и что нового в сборке DMM Helper.']},
@@ -81,6 +82,9 @@ if (!NOUPD && process.env.DMM_WORKER !== '1') await updWrap();
 if (process.env.DMM_WORKER === '1') updParent();
 // ключ строк запросов разрешения от службы DMM Helper (запрос 9, решение 11): только этот процесс; дочерние процессы его не получают
 const ASKK = /^[0-9a-f]{32,64}$/.test(process.env.DMM_ASK || '') ? process.env.DMM_ASK : ''; delete process.env.DMM_ASK;
+// порт службы DMM Helper (DMM_AX) и секрет окна DMM Helper (DMM_WIN, сборка 6) — только этому процессу (запрос 49, решения 2 и 7): команды, свои инструменты, MCP-серверы и нейросети их не получают
+const AXK = String(process.env.DMM_AX || ''); delete process.env.DMM_AX;
+const WINS = /^[0-9a-f]{32,64}$/.test(process.env.DMM_WIN || '') ? process.env.DMM_WIN : ''; delete process.env.DMM_WIN;
 let NFY = null; // уведомления DMM Helper: true — включены, false — выключены, null — неизвестно (не Android)
 const askOut = l => { if (ASKK) process.stdout.write('@dmm-ask' + l.replace(/^(-end)?/, '$&:' + ASKK) + '\n'); };
 
@@ -138,18 +142,19 @@ const PAGE = (d, lim) => `<!doctype html><html lang="ru"><head><meta charset="ut
 <style>:root{color-scheme:light dark;--bg:#f6f5f2;--fg:#1d1d1b;--card:#fff;--line:#d9d6cf;--acc:#c2410c}@media(prefers-color-scheme:dark){:root{--bg:#1b1a18;--fg:#eceae4;--card:#262522;--line:#3a3833;--acc:#fb923c}}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:24px 16px}main{max-width:720px;margin:0 auto;overflow-wrap:anywhere}h1{font-size:20px;margin:0 0 4px}
 .c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:8px;font-size:13px}
-button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}</style></head>
+button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}details.c>summary{cursor:pointer;list-style:none}details.c>summary::-webkit-details-marker{display:none}details.c>summary::before{content:'▸ ';opacity:.6}details.c[open]>summary::before{content:'▾ '}details.c[open]>summary{margin-bottom:6px}.pr{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.pr .t input{width:auto}</style></head>
 <body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
 <div id="up"></div><div id="nh"></div><div id="l"></div>
-<div class="c"><b>Нейросети</b><div class="m">По подписке — программа, в которую вы вошли на этом устройстве; по ключу API — запросы шлёт сам помощник, каждый оплачивается у сервиса. Ключи хранятся только на этом устройстве.</div><div id="ai"></div>
-<div class="f"><b>Другой сервис</b><input id="xn" placeholder="Название, например OpenRouter"><input id="xu" placeholder="Адрес API, например https://openrouter.ai/api/v1"><select id="xf"><option value="openai">Формат API как у OpenAI</option><option value="anthropic">Формат API как у Claude</option></select><input id="xk" type="password" autocomplete="off" placeholder="Ключ API"><button id="xa" class="y">Добавить</button><span class="m" id="xe"></span></div></div>
-<div class="c" id="bc" style="display:none"><b>Браузер для агентов</b><div class="m" id="bm"></div><div id="bl"></div><div id="bv"></div></div>
-<div class="c"><div id="a"></div><div>Код подключения: <b id="c"></b> <span class="m" id="t"></span></div><button id="n">Новый код</button></div>
-<div class="c"><b>Свой постоянный адрес</b><div class="m">Адрес Cloudflare меняется при каждом запуске. Постоянный адрес — пересылка Cloudflare (бесплатный Worker на workers.dev, код — кнопка «Код пересылки») или свой туннель или домен на порт ${PORT} этого устройства. Впишите его: страница и коннектор claude.ai будут ходить по нему, а по своему туннелю или домену — и устройства сети. Пусто — только Cloudflare.</div><div class="t"><span><input id="ow" placeholder="https://…" style="width:100%;box-sizing:border-box"></span><button id="os">Сохранить</button></div><div class="m" id="oe"></div><div id="rs"></div><button id="rc">Код пересылки</button><div id="rb" hidden><textarea id="rt" readonly rows="8" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea><button id="ry">Скопировать</button> <span class="m" id="re"></span></div><div class="m" id="lw"></div></div>
-<div class="c"><b>Подтверждения</b><div id="md"></div></div>
-<div class="c"><b>Свои инструменты</b><div id="tl"></div><div class="f"><input id="tn" placeholder="Название"><input id="td" placeholder="Описание — что делает"><input id="tf" placeholder="Папка, например /home/me/tools/report"><input id="tm" placeholder="Главный файл, например main.py"><button id="ta" class="y">Добавить</button> <span class="m" id="te"></span></div></div>
-${lim.length ? '<div class="c"><b>Ограничения на этом устройстве</b><ul>' + lim.map(x => '<li>' + esc(x).replace(/--[a-z-]+/g, '<code>$&</code>') + '</li>').join('') + '</ul></div>' : ''}</main>
-<script>const K=${JSON.stringify(KEY)},RN=${JSON.stringify(BOOT)};setInterval(async()=>{try{const j=await (await fetch('/boot',{cache:'no-store'})).json();if(j.run&&j.run!==RN)location.reload()}catch(e){}},3000);/* помощник перезапустился — новый ключ (запрос 51) */const l=document.getElementById('l');
+<details class="c" data-s="ai"><summary><b>Нейросети</b></summary><div class="m">По подписке — программа, в которую вы вошли на этом устройстве; по ключу API — запросы шлёт сам помощник, каждый оплачивается у сервиса. Ключи хранятся только на этом устройстве.</div><div id="ai"></div>
+<div class="f"><b>Другой сервис</b><input id="xn" placeholder="Название, например OpenRouter"><input id="xu" placeholder="Адрес API, например https://openrouter.ai/api/v1"><select id="xf"><option value="openai">Формат API как у OpenAI</option><option value="anthropic">Формат API как у Claude</option></select><input id="xk" type="password" autocomplete="off" placeholder="Ключ API"><button id="xa" class="y">Добавить</button><span class="m" id="xe"></span></div></details>
+<details class="c" data-s="perm"><summary><b>Разрешения</b></summary><div class="m">Что помощник может делать по просьбе агентов, Ассистента и своих нейросетей. «Нельзя» — агент получит отказ. Меняется только здесь.</div><div id="pm"></div></details>
+<details class="c" data-s="br" id="bc" style="display:none"><summary><b>Браузер для агентов</b></summary><div class="m" id="bm"></div><div id="bl"></div><div id="bv"></div></details>
+<details class="c" data-s="code"><summary><b>Адрес и код подключения</b></summary><div id="a"></div><div>Код подключения: <b id="c"></b> <span class="m" id="t"></span></div><button id="n">Новый код</button></details>
+<details class="c" data-s="own"><summary><b>Свой постоянный адрес</b></summary><div class="m">Адрес Cloudflare меняется при каждом запуске. Постоянный адрес — пересылка Cloudflare (бесплатный Worker на workers.dev, код — кнопка «Код пересылки») или свой туннель или домен на порт ${PORT} этого устройства. Впишите его: страница и коннектор claude.ai будут ходить по нему, а по своему туннелю или домену — и устройства сети. Пусто — только Cloudflare.</div><div class="t"><span><input id="ow" placeholder="https://…" style="width:100%;box-sizing:border-box"></span><button id="os">Сохранить</button></div><div class="m" id="oe"></div><div id="rs"></div><button id="rc">Код пересылки</button><div id="rb" hidden><textarea id="rt" readonly rows="8" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea><button id="ry">Скопировать</button> <span class="m" id="re"></span></div><div class="m" id="lw"></div></details>
+<details class="c" data-s="md"><summary><b>Подтверждения</b></summary><div id="md"></div></details>
+<details class="c" data-s="tools"><summary><b>Свои инструменты</b></summary><div id="tl"></div><div class="f"><input id="tn" placeholder="Название"><input id="td" placeholder="Описание — что делает"><input id="tf" placeholder="Папка, например /home/me/tools/report"><input id="tm" placeholder="Главный файл, например main.py"><button id="ta" class="y">Добавить</button> <span class="m" id="te"></span></div></details>
+${lim.length ? '<details class="c" data-s="lim"><summary><b>Ограничения на этом устройстве</b></summary><ul>' + lim.map(x => '<li>' + esc(x).replace(/--[a-z-]+/g, '<code>$&</code>') + '</li>').join('') + '</ul></details>' : ''}</main>
+<script>const K=${WINS ? "(()=>{try{const x=new XMLHttpRequest();x.open('GET','/k',false);x.setRequestHeader('x-dmm-win',window.DMMWin?DMMWin.secret():'');x.send();return JSON.parse(x.responseText).key||''}catch(e){return ''}})()" : JSON.stringify(KEY)},PH=${JSON.stringify(!!TERMUX)},RN=${JSON.stringify(BOOT)};setInterval(async()=>{try{const j=await (await fetch('/boot',{cache:'no-store'})).json();if(j.run&&j.run!==RN)location.reload()}catch(e){}},3000);/* помощник перезапустился — новый ключ (запрос 51) */const l=document.getElementById('l');
 let ln='',LU='';function upd(j){const s=JSON.stringify([j.upd,j.apkNew]);if(s===LU)return;LU=s;const u=document.getElementById('up');u.textContent='';
 const box=(t,L,btn)=>{const c=document.createElement('div');c.className='c';const b=document.createElement('b');b.textContent=t;c.append(b);
   L.forEach(x=>{const h=document.createElement('div');h.className='m';h.textContent='Версия '+x.v+(x.date?' · '+x.date:'');const ul=document.createElement('ul');(x.items||[]).forEach(i=>{const li=document.createElement('li');li.textContent=i;ul.append(li)});c.append(h,ul)});if(btn)c.append(btn);u.append(c)};
@@ -191,7 +196,7 @@ e.textContent=r.ok?'':j.error;if(r.ok){['tn','td','tf','tm'].forEach(i=>{documen
 /* нейросети: подписка — есть ли программа; ключ — поле, «Сохранить», «Проверить» (модели сервиса), модель, «Убрать» с «Да/Нет» */
 const post=(p,b)=>fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({key:K},b))}).then(r=>r.json());
 const SUBN={claude:['claude','Claude Code'],chatgpt:['codex','Codex'],gemini:['gemini','Gemini CLI']};let OPENED='',AIT=null;const AERR={};/* отказ помощника на «Обновить» — виден рядом с кнопкой */
-async function ais(){let j={sub:{},conns:[]};try{j=await (await fetch('/ais?key='+K)).json()}catch(e){}const b=document.getElementById('ai');b.textContent='';
+async function ais(){let j={sub:{},conns:[]};try{j=await (await fetch('/ais?key='+K)).json()}catch(e){}const b=document.getElementById('ai');b.textContent='';aiOpen(!Object.values(j.logged||{}).some(Boolean)&&!(j.conns||[]).some(c=>c.has)||Object.values(j.login||{}).some(x=>x&&x.st==='wait'));
 const row=(kind,title,c)=>{const w=document.createElement('div');w.style.marginTop='10px';const d=document.createElement('div');d.className='t';d.style.flexWrap='wrap';const h=document.createElement('b');h.textContent=title;w.append(h);
   if(SUBN[kind]){const s=document.createElement('span');s.className='m';const sb=j.sub||{};const pg=SUBN[kind][0],lg=(j.login||{})[pg],lo=(j.logged||{})[pg];s.textContent=' · по подписке: '+(lo&&!(lg&&lg.st==='error')?'подключено':sb[pg]?SUBN[kind][1]+' есть':sb.termux?'через Termux':'нет');w.append(s);
     /* вход по подписке (решение 7): одна кнопка; страница входа открывается сама; запасной путь — ссылка с кодом */
@@ -244,7 +249,21 @@ f.append(t,row,u,go('Открыть адрес',()=>{bpost({a:'go',url:u.value})
 if(!BT)BT=setInterval(bshot,1000);bshot()}
 async function bshot(){if(document.hidden||!BS)return;let j;try{j=await (await fetch('/brshot?key='+K+'&s='+encodeURIComponent(BS))).json()}catch(e){return}const im=document.getElementById('bi');if(!j.jpg||!im)return;im.src='data:image/jpeg;base64,'+j.jpg;im.dataset.w=j.w;im.dataset.h=j.h}
 brs();setInterval(brs,3000);
-tls();tick();setInterval(tick,1000)</script></body></html>`;
+tls();tick();setInterval(tick,1000);
+/* разделы — спойлеры (запрос 49, решение 1): на телефоне свёрнуты, на компьютере раскрыты; что раскрыл или свернул пользователь — помнит это окно; «Нейросети» раскрыты, пока ни одна не подключена или вход ждёт */
+const SK=n=>'dmm-sec-'+n;let AIW=false;document.querySelectorAll('details[data-s]').forEach(d=>{let v=null;try{v=localStorage.getItem(SK(d.dataset.s))}catch(e){}d.open=v===null?!PH:v==='1';d.addEventListener('toggle',()=>{if(d.dataset.auto){delete d.dataset.auto;return}try{localStorage.setItem(SK(d.dataset.s),d.open?'1':'0')}catch(e){}})});
+function aiOpen(need){const d=document.querySelector('details[data-s=ai]');if(need&&!d.open){d.dataset.auto='1';d.open=true}}
+if(!K){document.querySelector('main').insertAdjacentHTML('afterbegin','<div class="c"><b>Откройте окно в приложении DMM Helper</b><div class="m">Это окно помощника открывается только в самом приложении DMM Helper.</div></div>')}
+/* «Разрешения» (запрос 49, решения 2–3): переключатель «Можно / Нельзя», состояние разрешения Android и кнопка — окно Android или его настройки */
+let PMS='';async function pm(){let j=null;try{j=await (await fetch('/perm?key='+K)).json()}catch(e){}if(!j||!j.items)return;const s=JSON.stringify(j);if(s===PMS)return;PMS=s;const b=document.getElementById('pm');b.textContent='';
+j.items.forEach(x=>{const r=document.createElement('div');r.className='pr';const t=document.createElement('div');t.className='t';const sp=document.createElement('span');const h=document.createElement('b');h.textContent=x.title;sp.append(h);
+  const l=document.createElement('label');const c=document.createElement('input');c.type='checkbox';c.checked=!!x.on;c.onchange=async()=>{c.disabled=true;await fetch('/perm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,id:x.id,on:c.checked})}).catch(()=>{});PMS='';await pm();const y=j.items.find(z=>z.id===x.id);if(c.checked&&y&&y.android&&y.android.st==='no'&&y.android.go)location.href=y.android.go};
+  const ls=document.createElement('span');ls.textContent=x.on?'Можно':'Нельзя';l.append(c,' ',ls);t.append(sp,l);r.append(t);const w=document.createElement('div');w.className='m';w.textContent=x.what;r.append(w);
+  const A=x.android;if(A){const m=document.createElement('div');m.className='m';m.textContent=A.st==='ok'?'Android разрешил'+(A.note?' · '+A.note:''):A.st==='no'?'Android не разрешил'+(A.note?' · '+A.note:''):A.note||'';r.append(m);
+    if(A.st==='no'&&A.go){const g=document.createElement('button');g.className=x.on?'y':'';g.textContent=A.set?'Открыть настройки':'Разрешить в Android';g.onclick=()=>{location.href=A.go};r.append(g)}
+    if(A.more){const g=document.createElement('button');g.textContent=A.more.t;g.onclick=()=>{location.href=A.more.go};r.append(g)}}
+  b.append(r)})}
+pm();setInterval(()=>{const d=document.querySelector('details[data-s=perm]');if(d&&d.open)pm()},2000);document.querySelector('details[data-s=perm]').addEventListener('toggle',e=>{if(e.target.open){PMS='';pm()}})</script></body></html>`;
 
 // ---------- утилиты
 const within = p => { const r = path.resolve(DIR, String(p || '.')); if (r !== DIR && !r.startsWith(DIR + path.sep)) throw new Error('путь вне рабочей папки'); return r; };
@@ -525,7 +544,7 @@ const send = (res, code, body, type = 'application/json; charset=utf-8') => { re
 const body = req => new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > 30e6) { bad(new Error('слишком большой запрос')); req.destroy(); } else ch.push(c); });
   req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (e) { bad(new Error('нужен JSON')); } }); req.on('error', bad); });
 const H = {};
-H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), page: pgVer, srv: await srvCan(), jobs: true, net: {id: cfg.net.id, on: netOn()}},
+H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), page: pgVer, srv: await srvCan(), jobs: true, net: {id: cfg.net.id, on: netOn()}, perm: Object.fromEntries(PERM_BASE.map(x => [x.id, permOn(x.id)])), hw: hwOn() ? (await permItems()).filter(x => PERM_HW.includes(x) && permOn(x.id)).map(x => x.id) : undefined},
   await DEVP, {url: NET.url, limits: await LIMP});
 H['/load'] = async () => { want = Date.now(); if (!LD.at) { await tick(); await new Promise(r => setTimeout(r, 700)); await tick(); } return LD; };
 H['/fetch'] = async (b, o) => {
@@ -540,7 +559,7 @@ H['/search'] = async b => ({results: await search(String(b.query || ''), +b.n ||
 // Android: команда в Termux без его окна — DMM Helper отдаёт её Termux (RUN_COMMAND, Tx.java): bash -c в фоне, папка — Termux (по умолчанию его домашняя),
 // результат — код, stdout, stderr (Termux отдаёт до 100 КБ вместе)
 async function txRun(b, o) {
-  if (!TERMUX || !process.env.DMM_AX) throw new Error('команды в Termux — только у помощника в DMM Helper на Android');
+  if (!TERMUX || !AXK) throw new Error('команды в Termux — только у помощника в DMM Helper на Android');
   const cmd = String(b.cmd || '').trim(); if (!cmd) throw new Error('пустая команда');
   const cwd = b.cwd ? String(b.cwd) : '', prog = cmd.split(/\s+/)[0];
   const a = await ask(o, 'run', 'Запустить команду в Termux', 'Папка Termux: ' + (cwd || '~') + '\nКоманда: ' + cmd, 'termux|' + prog);
@@ -560,6 +579,7 @@ async function txExec(cmd, cwd, stdin, sec) {
   } finally { L.end(); }
 }
 H['/run'] = async (b, o) => {
+  permNeed('cmd');
   if (b.termux) return txRun(b, o);
   const cwd = within(b.cwd || '.'), cmd = String(b.cmd || '').trim(); if (!cmd) throw new Error('пустая команда');
   const prog = cmd.split(/\s+/)[0];
@@ -589,7 +609,7 @@ const AIS = {claude: {t: 'Claude Code', c: m => 'claude -p --output-format text'
   gemini: {t: 'Gemini CLI', c: m => 'gemini' + (m ? ' -m ' + m : '') + ' -p "Выполни задачу из ввода."'}};
 const aiList = async () => { const keys = AKEYS.conns.filter(c => c.key).map(c => ({name: c.name, kind: c.kind, url: c.url})) /* адрес сервиса — без ключа (решение 9) */, login = Object.keys(cfg.aiLogin || {});
   if (DMMAPP) { const r = {keys, login, start: true}; for (const k of Object.keys(AIS)) r[k] = await aiOwn(k); r.termux = true; return r; } // Termux — как раньше, для программ, которых нет в DMM Helper
-  if (TERMUX && process.env.DMM_AX) return {termux: true, keys, start: true}; const r = {keys, login, start: true}; /* start — умеет /ai/start (решение 9) */ for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
+  if (TERMUX && AXK) return {termux: true, keys, start: true}; const r = {keys, login, start: true}; /* start — умеет /ai/start (решение 9) */ for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
 // ---------- нейросети по ключу API (запрос 33, решение 6): ключи — только здесь, в отдельном файле; окну — «ключ сохранён», странице, сети и журналу — никогда
 const KEYF = path.join(os.homedir(), '.agents-helper-keys.json');
 const AKEYS = {conns: []};
@@ -614,7 +634,7 @@ async function kChat(c, model, prompt, sec) {
 }
 const kFind = n => AKEYS.conns.find(c => c.name === String(n || ''));
 // ---------- вход по подписке (запрос 33, решение 7): помощник сам ставит Claude Code, Codex (и Gemini CLI на компьютерах) и запускает их официальный вход
-const AIDIR = path.join(os.homedir(), '.agents-helper', 'ai'), APKV = +process.env.DMM_APK || 0, DMMAPP = TERMUX && !!process.env.DMM_AX;
+const AIDIR = path.join(os.homedir(), '.agents-helper', 'ai'), APKV = +process.env.DMM_APK || 0, DMMAPP = TERMUX && !!AXK;
 const AIBIN = path.join(AIDIR, DMMAPP ? 'bin' : 'node_modules/.bin');
 process.env.PATH = AIBIN + path.delimiter + (process.env.PATH || ''); // свои программы — раньше системных
 const LDP = '/data/data/dmm.helper/l', NPMR = 'https://registry.npmjs.org/'; // загрузчик musl: путь не длиннее /lib/ld-musl-aarch64.so.1 (25 знаков)
@@ -800,7 +820,7 @@ async function aiPrep(b, o, tl) {
     return {c, m, prompt, sec}; }
   const k = String(b.prog || 'claude'), A = AIS[k]; if (!A) throw new Error('нет такой программы: ' + k + ' (claude, codex, gemini)');
   const m = String(b.model || '').trim(); if (m && !/^[\w.:\/@-]{1,80}$/.test(m)) throw new Error('неверное имя модели');
-  const dev = TERMUX && process.env.DMM_AX && !(DMMAPP && await aiOwn(k)); // своя программа DMM Helper (решение 7) — у себя
+  const dev = TERMUX && AXK && !(DMMAPP && await aiOwn(k)); // своя программа DMM Helper (решение 7) — у себя
   const cwd = dev ? '' : within(b.cwd || '.'), cmd = A.c(m);
   const a = await ask(o, 'run', 'Запустить ' + A.t + ' по вашей подписке' + (dev ? ' в Termux' : ''), (dev ? 'Termux' : 'Папка: ' + cwd) + '\nКоманда: ' + cmd + tn + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : ''), 'ai|' + k);
   if (a === 'deny') throw new Error('запуск запрещён пользователем');
@@ -899,6 +919,7 @@ async function aiMcp(req, res, u) {
   send(res, 200, out);
 }
 H['/files'] = async b => {
+  permNeed('files');
   const p = within(b.path || '.');
   if (b.op === 'list') { const ls = await fs.readdir(p, {withFileTypes: true}); return {path: path.relative(DIR, p) || '.', items: ls.map(d => ({name: d.name, dir: d.isDirectory()}))}; }
   if (b.op === 'read') { const buf = await fs.readFile(p); if (buf.length > 20e6) throw new Error('файл больше 20 МБ');
@@ -907,12 +928,14 @@ H['/files'] = async b => {
   throw new Error('op: list, read или write');
 };
 H['/tool'] = async (b, o) => {
+  permNeed('cmd'); // свой инструмент — тоже программа устройства (запрос 49, решение 7: граница — «Команды»)
   const t = (cfg.mytools || []).find(x => x.id === String(b.id)); if (!t) throw new Error('инструмент не найден на этом устройстве');
   const a = argList(b.args);
   if ((await ask(o, 'tool', 'Запустить свой инструмент «' + t.name + '»', 'Папка: ' + t.dir + '\nГлавный файл: ' + t.main + (a.length ? '\nАргументы: ' + a.join(' ') : ''), 'tool|' + t.id)) === 'deny') throw new Error('запуск запрещён пользователем');
   return myRun(t, a, b.input);
 };
 H['/mcp/start'] = async (b, o) => {
+  permNeed('cmd'); // MCP-сервер по команде — тоже программа устройства
   const id = String(b.id || ''); if (!/^[\w.-]{1,64}$/.test(id)) throw new Error('неверный id');
   if (mcps.has(id)) return {tools: (await mcps.get(id).call('tools/list')).tools || []};
   const cmd = [b.command].concat(b.args || []).join(' ');
@@ -920,7 +943,7 @@ H['/mcp/start'] = async (b, o) => {
   if (a === 'deny') throw new Error('запуск запрещён пользователем');
   return {tools: await mcpStart(id, b.command, b.args, b.env, within(b.cwd || '.'))};
 };
-H['/mcp/call'] = async b => { const m = mcps.get(String(b.id)); if (!m) throw new Error('MCP-сервер не запущен'); return {result: await m.call(String(b.method), b.params, Math.min(600000, +b.timeout || 120000))}; };
+H['/mcp/call'] = async b => { permNeed('cmd'); /* уже запущенный MCP-сервер — тоже под «Команды» */ const m = mcps.get(String(b.id)); if (!m) throw new Error('MCP-сервер не запущен'); return {result: await m.call(String(b.method), b.params, Math.min(600000, +b.timeout || 120000))}; };
 H['/mcp/stop'] = async b => { const m = mcps.get(String(b.id)); if (m) try { m.p.kill(); } catch (e) {} mcps.delete(String(b.id)); return {ok: true}; };
 // ---------- браузер: сессии — отдельные окна Chrome или Edge со своим профилем (вход в аккаунт держится всю сессию);
 // управление по протоколу DevTools через встроенный WebSocket Node.js 22+, без пакетов. Браузера нет — ставится Chrome for Testing (Google).
@@ -1589,6 +1612,7 @@ async function aim(s, D, b) {
 const editable = s => brIso(s, '(()=>{const e=document.activeElement;if(!e||!(e.isContentEditable||/^(input|textarea)$/i.test(e.tagName)))return null;return {has:String(e.value!=null?e.value:e.innerText||"").length>0}})()');
 const BACT = {open: 'открыть адрес', click: 'нажать', type: 'ввести текст', key: 'нажать клавишу', scroll: 'прокрутить', eval: 'выполнить скрипт', shot: 'снимок экрана'};
 H['/browser'] = async (b, o) => {
+  permNeed('browser');
   const op = String(b.op || '');
   if (op === 'list') return {sessions: [...BR.values()].filter(x => x.o === o && !x.dead).map(x => x.id)};
   if (op === 'browsers') return {browsers: (await brList()).map(x => x.name)};
@@ -2038,6 +2062,80 @@ async function macAp() {
 }
 
 // Android: приложение DMM Helper — служба специальных возможностей (Ax.java): касания — жестами, текст — в поле с курсором, элементы окон, снимок экрана;
+// ---------- «Разрешения» (запрос 49, решения 2–6): что помощнику можно — переключатель пользователя в окне помощника (cfg.perm); на телефоне (DMM Helper сборки 6) — и возможности телефона
+// android — разрешения Android, которые нужны возможности (короткие имена android.permission.*); sp — особое разрешение (окно настроек Android); has — что должно быть у телефона; rs — «Ограниченные настройки» (Android 13+; rs15 — с Android 15)
+const PERM_BASE = [
+  {id: 'apps', title: 'Нажатия и приложения', what: 'Запускать приложения этого устройства, нажимать и вводить текст в их окнах.', def: true, sp: 'ax', rs: 1},
+  {id: 'shot', title: 'Снимок экрана', what: 'Снимок окна приложения или экрана (файл PNG в рабочей папке).', def: true, sp: 'ax', rs: 1},
+  {id: 'cmd', title: 'Команды', what: 'Запускать команды, свои инструменты и MCP-серверы на этом устройстве (каждую — с вопросом здесь, если не выбрано «Разрешить всегда»). Команда работает от имени помощника и со всеми его разрешениями.', def: true},
+  {id: 'files', title: 'Файлы рабочей папки', what: 'Читать и записывать файлы в рабочей папке помощника.', def: true},
+  {id: 'browser', title: 'Браузер для агентов', what: 'Открывать сайты в браузере для агентов, нажимать и вводить на них.', def: true}];
+const PERM_HW = [
+  {id: 'camera', title: 'Камера: фото', what: 'Снимок задней или передней камерой в рабочую папку.', android: ['CAMERA'], has: 'camera'},
+  {id: 'video', title: 'Камера: видео', what: 'Видео заданной длины в рабочую папку.', android: ['CAMERA', 'RECORD_AUDIO'], has: 'camera'},
+  {id: 'mic', title: 'Микрофон', what: 'Запись звука заданной длины в файл.', android: ['RECORD_AUDIO']},
+  {id: 'speech', title: 'Распознавание речи', what: 'Распознать сказанное в микрофон (служба распознавания речи телефона).', android: ['RECORD_AUDIO']},
+  {id: 'sound', title: 'Звук и голос', what: 'Проиграть файл, сказать текст голосом телефона.'},
+  {id: 'location', title: 'Местоположение', what: 'Где телефон сейчас (широта, долгота, высота, точность, скорость) и запись маршрута в файл.', android: ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION'], bg: 1},
+  {id: 'sensors', title: 'Датчики движения и окружения', what: 'Акселерометр, гироскоп, магнитометр, барометр (давление и высота), свет, приближение и другие, что есть: значения и запись в файл.'},
+  {id: 'steps', title: 'Шаги', what: 'Счётчик шагов с включения телефона и шаги за время записи.', android: ['ACTIVITY_RECOGNITION'], has: 'steps'},
+  {id: 'body', title: 'Датчики тела', what: 'Пульс и другие датчики тела, если они есть.', android: ['BODY_SENSORS'], has: 'body'},
+  {id: 'bluetooth', title: 'Bluetooth', what: 'Включён ли, включить и выключить, сопряжённые устройства, поиск рядом, службы и значения устройств BLE.', android: ['ACCESS_FINE_LOCATION'], has: 'bt', note: 'поиск устройств — с разрешением на местоположение'},
+  {id: 'wifi', title: 'Wi‑Fi', what: 'Включён ли, текущая сеть, сети рядом, включить и выключить.', android: ['ACCESS_FINE_LOCATION'], has: 'wifi', note: 'текущая сеть и поиск — с разрешением на местоположение'},
+  {id: 'cell', title: 'Мобильная сеть', what: 'Оператор, тип сети, сила сигнала.', android: ['READ_PHONE_STATE', 'ACCESS_FINE_LOCATION'], has: 'tel'},
+  {id: 'device', title: 'Вибрация, фонарик, громкость', what: 'Вибрация, фонарик, громкость звука.'},
+  {id: 'battery', title: 'Батарея', what: 'Заряд, заряжается ли, температура.'},
+  {id: 'clip', title: 'Буфер обмена', what: 'Положить текст в буфер обмена (прочитать его в фоне Android не даёт).'},
+  {id: 'alarm', title: 'Будильник и таймер', what: 'Поставить будильник или таймер в приложении часов.'},
+  {id: 'settings', title: 'Яркость экрана', what: 'Менять яркость экрана.', sp: 'settings'},
+  {id: 'dnd', title: 'Не беспокоить', what: 'Включать и выключать режим «Не беспокоить».', sp: 'dnd'},
+  {id: 'contacts', title: 'Контакты', what: 'Читать и добавлять контакты.', android: ['READ_CONTACTS', 'WRITE_CONTACTS']},
+  {id: 'calendar', title: 'Календарь', what: 'Читать и добавлять события.', android: ['READ_CALENDAR', 'WRITE_CALENDAR']},
+  {id: 'sms', title: 'СМС', what: 'Читать СМС; отправить — каждый раз с вопросом здесь, кому и какой текст.', android: ['READ_SMS', 'SEND_SMS'], has: 'tel', rs15: 1},
+  {id: 'calls', title: 'Звонки', what: 'Журнал звонков, ответить на входящий; позвонить — каждый раз с вопросом здесь, кому.', android: ['READ_CALL_LOG', 'CALL_PHONE', 'ANSWER_PHONE_CALLS', 'READ_PHONE_STATE'], has: 'tel'},
+  {id: 'pfiles', title: 'Файлы телефона', what: 'Общие папки (фото, загрузки, документы): список, копия в рабочую папку и обратно.', android: ['READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE']},
+  {id: 'notifs', title: 'Уведомления других приложений', what: 'Читать текущие и новые уведомления.', sp: 'notifs', rs: 1},
+  {id: 'usage', title: 'Использование приложений', what: 'Сколько времени в каком приложении.', sp: 'usage', rs15: 1},
+  {id: 'screenrec', title: 'Видео экрана', what: 'Запись экрана заданной длины в файл; Android каждый раз спрашивает «Начать запись».', note: 'Android спросит при каждой записи'},
+  {id: 'nfc', title: 'NFC', what: 'Прочитать метку или карту, поднесённую к телефону (окно DMM Helper откроется и попросит поднести; экран включён и разблокирован).', has: 'nfc'},
+  {id: 'usb', title: 'USB-устройства', what: 'Устройства через переходник: список, чтение и запись (Android спрашивает про каждое устройство).', has: 'usb'},
+  {id: 'overlay', title: 'Поверх других окон', what: 'Не для агентов: с ним DMM Helper сам открывает своё окно из фона для NFC и видео экрана; без него — через уведомление.', sp: 'overlay', rs15: 1}];
+const HWV = 6, hwOn = () => DMMAPP && APKV >= HWV; // возможности телефона — со сборки 6
+let HWST = null, HWT = 0; // состояние разрешений Android от DMM Helper (команда hw perms), не чаще раза в 1,5 с
+async function hwCall(q) { const L = await axOpen(); try { const r = await L.cmd('hw ' + Buffer.from(JSON.stringify(q)).toString('base64')); return JSON.parse(r); } finally { L.end(); } }
+async function hwState() { if (!hwOn()) return null; if (HWST && Date.now() - HWT < 1500) return HWST; try { HWST = await hwCall({op: 'perms'}); } catch (e) { HWST = HWST || null; } HWT = Date.now(); return HWST; }
+async function permItems() { if (!hwOn()) return PERM_BASE; const st = await hwState(), has = (st && st.has) || {};
+  return PERM_BASE.concat(PERM_HW.filter(x => !x.has || has[x.has])); }
+const permOn = id => { const p = cfg.perm || {}; if (id in p) return !!p[id]; const x = PERM_BASE.find(y => y.id === id); return !!(x && x.def); };
+const PERM_T = id => ((PERM_BASE.concat(PERM_HW)).find(x => x.id === id) || {title: id}).title;
+function permNeed(id) { if (!permOn(id)) throw new Error('запрещено в разделе «Разрешения» помощника: ' + PERM_T(id)); }
+const SPGO = {ax: 'dmm-set:ax', notifs: 'dmm-set:notifs', usage: 'dmm-set:usage', settings: 'dmm-set:settings', dnd: 'dmm-set:dnd', overlay: 'dmm-set:overlay'};
+const RSN = 'Если Android пишет «Ограниченная настройка»: Настройки → Приложения → DMM Helper → ⋮ → «Разрешить ограниченные настройки».';
+async function permList() { const st = await hwState(), A = (st && st.perm) || {}, S = (st && st.sp) || {}, sdk = (st && st.sdk) || 0;
+  return (await permItems()).map(x => { const r = {id: x.id, title: x.title, what: x.what, on: permOn(x.id)};
+    if (!DMMAPP) return r;
+    if (x.sp && (x.sp !== 'ax' || st)) { const ok = !!S[x.sp]; r.android = {st: ok ? 'ok' : 'no', set: true, go: SPGO[x.sp]}; if (!ok && ((x.rs && sdk >= 33) || (x.rs15 && sdk >= 35))) { r.android.note = RSN; r.android.more = {t: 'Открыть DMM Helper в настройках', go: 'dmm-set:app'}; } }
+    else if (x.android && st) { const ok = x.android.every(n => A[n]); r.android = {st: ok ? 'ok' : 'no', go: 'dmm-perm:' + x.android.join(','), note: x.note || ''};
+      if (!ok && x.rs15 && sdk >= 35) { r.android.note = RSN; r.android.more = {t: 'Открыть DMM Helper в настройках', go: 'dmm-set:app'}; }
+      if (ok && x.bg && !S.bgloc) { r.android.note = 'маршрут после перезапуска помощника пишется только при «Разрешать всегда»'; r.android.more = {t: 'Открыть настройки («Разрешать всегда»)', go: 'dmm-set:app'}; } }
+    else if (x.note) r.android = {st: 'info', note: x.note};
+    return r; }); }
+// переключатели — и в DMM Helper: служба не выполняет команду выключенной возможности, даже пришедшую мимо этой проверки (решение 6)
+async function hwSync() { if (!DMMAPP) return; const p = {}; for (const x of PERM_BASE.concat(PERM_HW)) p[x.id] = permOn(x.id); if (APKV >= HWV) await hwCall({op: 'set', perm: p}); }
+// действие агента с возможностью телефона: проверка переключателя, вопрос перед СМС и звонком, файлы — в рабочей папке; своя связь со службой (долгие команды не держат касания)
+const HWEXT = {camera: '.jpg', video: '.mp4', mic: '.m4a', screenrec: '.mp4', location: '.csv', sensors: '.csv', steps: '.csv', body: '.csv'};
+H['/hw'] = async (b, o) => {
+  if (!hwOn()) throw new Error(DMMAPP ? 'возможности телефона — с DMM Helper сборки ' + HWV + ': она придёт сама' : 'возможности телефона — только у помощника в DMM Helper на Android');
+  const cap = String(b.cap || ''), op = String(b.op || ''); if (!PERM_HW.some(x => x.id === cap)) throw new Error('нет такой возможности: ' + cap); permNeed(cap);
+  const a = Object.assign({}, b.args || {});
+  if (cap === 'sms' && op === 'send') { if ((await ask(o, 'hw', 'Отправить СМС', 'Кому: ' + String(a.to || '') + '\nТекст: ' + String(a.text || ''))) === 'deny') throw new Error('отправка СМС запрещена пользователем'); }
+  if (cap === 'calls' && op === 'dial') { if ((await ask(o, 'hw', 'Позвонить', 'Кому: ' + String(a.number || ''))) === 'deny') throw new Error('звонок запрещён пользователем'); }
+  for (const k of ['file', 'src', 'dst']) if (a[k] != null && !(cap === 'pfiles' && ((op === 'copy_in' && k === 'src') || (op === 'copy_out' && k === 'dst')))) a[k] = within(a[k]); // путь в рабочей папке; путь общей папки телефона проверяет служба
+  if (HWEXT[cap] && ['photo', 'video', 'record', 'track_start', 'rec'].includes(op) && !a.file) { await fs.mkdir(path.join(DIR, 'phone'), {recursive: true}); a.file = path.join(DIR, 'phone', cap + '-' + new Date().toISOString().replace(/[:.]/g, '-') + HWEXT[cap]); }
+  if (a.file) await fs.mkdir(path.dirname(a.file), {recursive: true});
+  const r = await hwCall({op: 'run', cap, act: op, args: a});
+  if (r && r.file) r.file = path.relative(DIR, r.file) || r.file; return r;
+};
 // связь — строками по 127.0.0.1 (порт и ключ — DMM_AX от приложения); «процесс» окна — пакет приложения
 let AXL = null;
 async function axLink() {
@@ -2046,7 +2144,7 @@ async function axLink() {
 }
 // новая связь со службой DMM Helper: свои команды, свой порядок ответов (команде Termux — своя, чтобы долгая команда не держала касания)
 async function axOpen() {
-  const [port, key] = String(process.env.DMM_AX || '').split(' ');
+  const [port, key] = AXK.split(' ');
   if (!port || !key) throw new Error('приложения на этом устройстве: нужен DMM Helper для Android — страница DMM: «Компьютер» → «Установить помощника» → Android');
   const so = await new Promise((ok, bad) => { const c = net.connect(+port, '127.0.0.1'); c.once('connect', () => ok(c)); c.once('error', e => bad(new Error('приложения телефона: нет связи со службой DMM Helper: ' + e.message))); });
   const q = [], X = {dead: false}; let buf = '';
@@ -2171,6 +2269,7 @@ async function apUi(s, A, w) {
 const apOne = e => String(e.text || (e.value != null && e.value !== '' ? e.value : '') || e.name || '').trim();
 const apText = L => { const o = []; for (const e of L) for (const t of [e.text, e.value, !e.text && !(e.nch > 0) ? e.name : '']) { const x = String(t == null ? '' : t).trim(); if (x && o[o.length - 1] !== x) o.push(x); } return o.join('\n'); };
 H['/app'] = async (b, o) => {
+  permNeed('apps'); if (b && (b.op === 'shot' || b.op === 'see')) permNeed('shot');
   const op = String(b.op || ''), A = await apBack();
   if (op === 'apps') return {apps: [...new Set((await A.apps()).map(x => x.name))]};
   if (op === 'list') return {sessions: [...AP.values()].filter(x => x.o === o && !x.dead && alive(x.pid)).map(x => x.id)};
@@ -2451,7 +2550,12 @@ async function win(req, res, u, origin) {
   if (u.pathname.startsWith('/aimcp/')) return aiMcp(req, res, u); // программа по подписке этого устройства — инструменты DMM работы (решение 9)
   if (u.pathname === '/'&& req.method === 'GET') return send(res, 200, PAGE(await DEVP, await LIMP), 'text/html; charset=utf-8');
   if (u.pathname === '/boot' && req.method === 'GET') return send(res, 200, {run: BOOT}); // номер запуска для окна (запрос 51): без ключа, после проверки Host, без CORS
+  if (u.pathname === '/k' && req.method === 'GET') { const h = Buffer.from(String(req.headers['x-dmm-win'] || '')), w = Buffer.from(WINS); /* ключ окна — только окну DMM Helper с его секретом (запрос 49, решение 2) */
+    if (!WINS || h.length !== w.length || !crypto.timingSafeEqual(h, w)) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, {key: KEY}); }
   const own = k => k === KEY && (!origin || SELF.includes(origin));
+  if (u.pathname === '/perm' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, {items: await permList()}); }
+  if (u.pathname === '/perm' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    const it = (await permItems()).find(x => x.id === b.id); if (!it) return send(res, 400, {error: 'нет такой возможности'}); (cfg.perm || (cfg.perm = {}))[it.id] = !!b.on; await saveCfg(); await hwSync().catch(() => {}); return send(res, 200, {ok: true, on: !!b.on}); }
   if (u.pathname === '/code' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
     const on = codeOn(); return send(res, 200, {upd: cfg.seenV && cfg.seenV < VERSION ? {from: cfg.seenV, to: VERSION, items: CHANGES.filter(c => c.v > cfg.seenV)} : null, apkNew: APKN && APKN.vc > APKV ? {vc: APKN.vc, have: APKV, items: APKN.items} : null, code: on ? code : '', left: on ? Math.round((codeTill - Date.now()) / 1000) : 0, lock: Date.now() < lockTill, nfy: NFY, net: {url: NET.url, msg: NET.msg, chk: NET.chk, reg: NET.reg, mcp: NET.url ? (ownUse() ? cfg.own : NET.url) + '/connector/' + cfg.mcpKey : '', own: cfg.own || '', use: ownUse(), relay: isRelay(), rel: NET.rel, ochk: NET.ochk, port: PORT, lan: lanUrls()}}); }
   // свой постоянный адрес (запрос 30, решение 11): https-адрес, который пользователь сам направил на порт помощника; пусто — убрать
@@ -2926,6 +3030,7 @@ serve(false).listen(PORT, '127.0.0.1', () => {
   newCode();
   LIMP.then(L => { if (L.length) console.log('Ограничения на этом устройстве:\n - ' + L.join('\n - ') + '\n'); });
   tunnel(); setInterval(tunnel, 10000).unref();
+  if (DMMAPP && APKV >= HWV) setTimeout(() => { hwSync().catch(() => {}); }, 2000).unref(); // переключатели «Разрешений» — службе DMM Helper (решение 6)
   if (!NOUPD && process.env.DMM_WORKER === '1') { setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY || 20000).unref(); setInterval(updCheck, 6 * 3600000).unref(); setTimeout(apkCheck, 25000).unref(); setInterval(apkCheck, 6 * 3600000).unref(); setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); }
   else if (process.env.DMM_BR_AUTO === '1') setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); // тест: сам ставит и без рабочего процесса
 });
