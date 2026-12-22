@@ -36,7 +36,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 20;
+const VERSION = 21;
 const PORT = +opt('port', 47321);
 const ORIGINS = all('origin');
 const ANY = ORIGINS.includes('*'); // «--origin *» — любой сайт: интерфейс открывают где угодно (на ПК из файла, в claude.ai, в ChatGPT); вход — кодом из окна или паролем сети
@@ -532,11 +532,12 @@ H['/run'] = async (b, o) => {
   return shExec(cmd, cwd, b.stdin, Math.min(1800, +b.timeout || 300), b.env);
 };
 // команда в оболочке этого устройства: {code, stdout, stderr, timedOut}
-function shExec(cmd, cwd, stdin, sec, env) {
+function shExec(cmd, cwd, stdin, sec, env, hold) {
   return new Promise(ok => {
-    const p = spawn(cmd, {cwd, shell: true, env: Object.assign({}, process.env, env || {})});
+    const p = spawn(cmd, {cwd, shell: true, detached: !!hold && process.platform !== 'win32', env: Object.assign({}, process.env, env || {})}); // с hold — своя группа: остановка снимает и программу, а не только оболочку
+    if (hold) hold(p);
     let out = '', err = '', done = false; const cap = (s, d) => (s + d).slice(-200000);
-    const t = setTimeout(() => { if (!done) { try { p.kill(); } catch (e) {} ok({code: null, stdout: out, stderr: err + '\n[остановлено по времени]', timedOut: true}); done = true; } }, sec * 1000);
+    const t = setTimeout(() => { if (!done) { try { if (hold && process.platform !== 'win32') process.kill(-p.pid, 'SIGTERM'); else p.kill(); } catch (e) {} ok({code: null, stdout: out, stderr: err + '\n[остановлено по времени]', timedOut: true}); done = true; } }, sec * 1000);
     p.stdout.on('data', d => { out = cap(out, d); }); p.stderr.on('data', d => { err = cap(err, d); });
     if (stdin != null) p.stdin.end(String(stdin)); else p.stdin.end();
     p.on('error', e => { if (!done) { done = true; clearTimeout(t); ok({code: -1, stdout: out, stderr: String(e.message)}); } });
@@ -549,9 +550,9 @@ function shExec(cmd, cwd, stdin, sec, env) {
 const AIS = {claude: {t: 'Claude Code', c: m => 'claude -p --output-format text' + (m ? ' --model ' + m : '')},
   codex: {t: 'Codex', c: m => 'codex exec --skip-git-repo-check' + (m ? ' -m ' + m : '') + ' -'},
   gemini: {t: 'Gemini CLI', c: m => 'gemini' + (m ? ' -m ' + m : '') + ' -p "Выполни задачу из ввода."'}};
-const aiList = async () => { const keys = AKEYS.conns.filter(c => c.key).map(c => ({name: c.name, kind: c.kind})), login = Object.keys(cfg.aiLogin || {});
-  if (DMMAPP) { const r = {keys, login}; for (const k of Object.keys(AIS)) r[k] = await aiOwn(k); r.termux = true; return r; } // Termux — как раньше, для программ, которых нет в DMM Helper
-  if (TERMUX && process.env.DMM_AX) return {termux: true, keys}; const r = {keys, login}; for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
+const aiList = async () => { const keys = AKEYS.conns.filter(c => c.key).map(c => ({name: c.name, kind: c.kind, url: c.url})) /* адрес сервиса — без ключа (решение 9) */, login = Object.keys(cfg.aiLogin || {});
+  if (DMMAPP) { const r = {keys, login, start: true}; for (const k of Object.keys(AIS)) r[k] = await aiOwn(k); r.termux = true; return r; } // Termux — как раньше, для программ, которых нет в DMM Helper
+  if (TERMUX && process.env.DMM_AX) return {termux: true, keys, start: true}; const r = {keys, login, start: true}; /* start — умеет /ai/start (решение 9) */ for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
 // ---------- нейросети по ключу API (запрос 33, решение 6): ключи — только здесь, в отдельном файле; окну — «ключ сохранён», странице, сети и журналу — никогда
 const KEYF = path.join(os.homedir(), '.agents-helper-keys.json');
 const AKEYS = {conns: []};
@@ -700,7 +701,7 @@ async function aiInst(k, say) {
 // раз в час смотрит: прошли сутки с прошлого обновления (время — в настройках, переживает перезапуск) и нет работы, входа и установки
 // пока идёт самообновление (AUPD), вход и обновление по кнопке получают «подождите», а запросы к своей программе ждут его конца
 let AUPD = null; const aiBusy = () => !!AUPD || Object.values(LOGIN).some(L => L.st === 'install' || L.st === 'wait');
-if (!DMMAPP && !TERMUX) setInterval(async () => { if (Date.now() - (cfg.aiUpd || 0) < 24 * 3600000 || aiBusy() || INFL || JOBS.size) return;
+if (!DMMAPP && !TERMUX) setInterval(async () => { if (Date.now() - (cfg.aiUpd || 0) < 24 * 3600000 || aiBusy() || INFL || JOBS.size || AIJ.size) return;
   const ks = []; for (const k of Object.keys(AIS)) if (await exists(path.join(AIDIR, 'node_modules', AIPKG[k]))) ks.push(k); if (!ks.length || aiBusy()) return;
   cfg.aiUpd = Date.now(); await saveCfg(); AUPD = (async () => { for (const k of ks) await aiInstall(k, () => {}).catch(() => {}); })().finally(() => { AUPD = null; }); }, 3600000).unref();
 // прокси для программ на musl в DMM Helper (у них нет /etc/resolv.conf): только CONNECT на 443 и только с ключом этого запуска
@@ -739,30 +740,116 @@ async function aiLogin(k, device) {
     else { L.st = 'error'; L.url = L.alt = L.code = ''; say('Вход не закончен' + (c === null ? ' (10 минут прошло)' : '') + ': ' + clean().replace(/https:\/\/\S+/g, '…').replace(/[A-Z0-9]{4,5}-[A-Z0-9]{4,6}/g, '…').trim().slice(-300)); }
   } catch (e) { L.st = 'error'; say(String((e && e.message) || e)); }
 }
-H['/ai'] = async (b, o) => {
+// разбор запроса страницы к нейросети (общий для /ai и /ai/start): подключение по ключу или программа по подписке; tl — число инструментов DMM (решение 9)
+async function aiPrep(b, o, tl) {
+  const prompt = String(b.prompt || ''); if (!prompt.trim()) throw new Error('пустой запрос');
+  const sec = Math.min(1800, +b.timeout || 600), tn = tl ? '\nИнструменты DMM: ' + tl : '';
   if (b.conn != null) { const c = kFind(b.conn); if (!c || !c.key) throw new Error('на этом устройстве нет нейросети по ключу «' + b.conn + '»');
-    const prompt = String(b.prompt || ''); if (!prompt.trim()) throw new Error('пустой запрос');
     const m = String(b.model || '').trim() || c.model || ''; if (!m) throw new Error(c.name + ': выберите модель — «Проверить» в окне помощника');
     if (!/^[\w.:\/@-]{1,120}$/.test(m)) throw new Error('неверное имя модели');
-    const a = await ask(o, 'ai', 'Запрос к нейросети по вашему ключу: ' + c.name + ' — оплачивается у сервиса', 'Сервис: ' + c.url + '\nМодель: ' + m + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : ''), 'ai|key|' + c.name);
+    const a = await ask(o, 'ai', 'Запрос к нейросети по вашему ключу: ' + c.name + ' — оплачивается у сервиса', 'Сервис: ' + c.url + '\nМодель: ' + m + tn + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : ''), 'ai|key|' + c.name);
     if (a === 'deny') throw new Error('запрос запрещён пользователем');
-    return {text: (await kChat(c, m, prompt, Math.min(1800, +b.timeout || 600))).trim(), conn: c.name}; }
+    return {c, m, prompt, sec}; }
   const k = String(b.prog || 'claude'), A = AIS[k]; if (!A) throw new Error('нет такой программы: ' + k + ' (claude, codex, gemini)');
   const m = String(b.model || '').trim(); if (m && !/^[\w.:\/@-]{1,80}$/.test(m)) throw new Error('неверное имя модели');
-  const prompt = String(b.prompt || ''); if (!prompt.trim()) throw new Error('пустой запрос');
-  const cmd = A.c(m), sec = Math.min(1800, +b.timeout || 600), dev = TERMUX && process.env.DMM_AX && !(DMMAPP && await aiOwn(k)); // своя программа DMM Helper (решение 7) — у себя
-  const cwd = dev ? '' : within(b.cwd || '.');
-  const a = await ask(o, 'run', 'Запустить ' + A.t + ' по вашей подписке' + (dev ? ' в Termux' : ''), (dev ? 'Termux' : 'Папка: ' + cwd) + '\nКоманда: ' + cmd + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : ''), 'ai|' + k);
+  const dev = TERMUX && process.env.DMM_AX && !(DMMAPP && await aiOwn(k)); // своя программа DMM Helper (решение 7) — у себя
+  const cwd = dev ? '' : within(b.cwd || '.'), cmd = A.c(m);
+  const a = await ask(o, 'run', 'Запустить ' + A.t + ' по вашей подписке' + (dev ? ' в Termux' : ''), (dev ? 'Termux' : 'Папка: ' + cwd) + '\nКоманда: ' + cmd + tn + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : ''), 'ai|' + k);
   if (a === 'deny') throw new Error('запуск запрещён пользователем');
-  let r;
-  if (dev) r = await txExec(cmd, '', prompt, sec);
-  else { if (AUPD) await AUPD; // идёт самообновление программ — запрос ждёт его конца
-    if (!await which(k)) throw new Error(A.t + ' не установлен на этом устройстве или не найден в PATH');
-    await fs.mkdir(cwd, {recursive: true}); r = await shExec(cmd, cwd, prompt, sec, await aiEnv()); }
-  if (r.timedOut) throw new Error(A.t + ': нет ответа за ' + sec + ' с');
-  if (r.code !== 0) throw new Error(A.t + ' завершился с кодом ' + r.code + (r.stderr.trim() ? ': ' + r.stderr.trim().slice(-600) : ''));
-  return {text: r.stdout.trim(), prog: k};
+  return {k, A, m, prompt, sec, dev, cwd, cmd};
+}
+// запуск программы по подписке; mcp — адрес MCP-сервера работы (решение 9): Claude Code — только инструменты DMM, Codex — инструменты DMM к своим
+async function aiExec(q, mcp, hold, gone) {
+  let cmd = q.cmd, f = '';
+  if (mcp && q.k === 'claude') { f = path.join(AIDIR, 'mcp-' + rid() + '.json'); await fs.mkdir(AIDIR, {recursive: true});
+    await fs.writeFile(f, JSON.stringify({mcpServers: {dmm: {type: 'http', url: mcp}}}), {mode: 0o600});
+    cmd += ' --tools "" --strict-mcp-config --mcp-config "' + f + '" --allowedTools mcp__dmm'; }
+  else if (mcp && q.k === 'codex') cmd = cmd.replace(/ -$/, ' -c mcp_servers.dmm.url=' + mcp + ' -'); // значение не TOML — Codex берёт его как строку
+  try {
+    let r;
+    if (q.dev) r = await txExec(cmd, '', q.prompt, q.sec);
+    else { if (AUPD) await AUPD; // идёт самообновление программ — запрос ждёт его конца
+      if (!await which(q.k)) throw new Error(q.A.t + ' не установлен на этом устройстве или не найден в PATH');
+      await fs.mkdir(q.cwd, {recursive: true}); if (gone && gone()) throw new Error('остановлено'); // остановили, пока ждали самообновления — не запускать
+      r = await shExec(cmd, q.cwd, q.prompt, q.sec, Object.assign(await aiEnv(), mcp ? {NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', MCP_TOOL_TIMEOUT: String(q.sec * 1000)} : {}), hold); }
+    if (r.timedOut) throw new Error(q.A.t + ': нет ответа за ' + q.sec + ' с');
+    if (r.code !== 0) throw new Error(q.A.t + ' завершился с кодом ' + r.code + (r.stderr.trim() ? ': ' + r.stderr.trim().slice(-600) : ''));
+    return r.stdout.trim();
+  } finally { if (f) await fs.rm(f, {force: true}).catch(() => {}); }
+}
+H['/ai'] = async (b, o) => { const q = await aiPrep(b, o, 0);
+  if (q.c) return {text: (await kChat(q.c, q.m, q.prompt, q.sec)).trim(), conn: q.c.name};
+  return {text: await aiExec(q, '', null), prog: q.k}; };
+// ---------- нейросеть с инструментами DMM (запрос 33, решение 9): работа на помощнике, инструменты выполняет страница.
+// /ai/start → номер работы; /ai/poll — вызовы инструментов или итог (ждёт до 25 с); /ai/result — ответ инструмента; /ai/stop — остановить.
+// Программе по подписке инструменты даются MCP-сервером окна помощника (127.0.0.1, путь со случайным ключом работы); подключению по ключу — в переписке с сервисом
+const AIJ = new Map(); // id → {o, key, tools, ev, calls, wake, done, text, err, kill, seen}
+const ajWake = j => { const w = j.wake || []; j.wake = []; w.forEach(f => f()); };
+const ajEnd = (j, e, t) => { if (j.done) return; j.done = true; j.err = e ? String((e && e.message) || e) : ''; j.text = t || '';
+  for (const c of j.calls.values()) c.ok({out: 'Ошибка: работа закончилась', err: true}); j.calls.clear(); ajWake(j); };
+// вызов инструмента DMM из работы: в очередь странице, ответ — из /ai/result
+const ajTool = (j, name, input) => j.done ? Promise.resolve({out: 'Ошибка: работа закончилась', err: true}) : new Promise(ok => { const id = rid(); j.calls.set(id, {ok, name}); j.ev.push({id, name: String(name), input: input && typeof input === 'object' ? input : {}}); ajWake(j); });
+const ajStr = v => typeof v === 'string' ? v : JSON.stringify(v === undefined ? null : v);
+// подключение по ключу с инструментами: формат Claude — tool_use, OpenAI — tool_calls; шагов — сколько передала страница
+async function kLoop(j, c, model, prompt, turns, sec) {
+  const tl = j.tools;
+  if (c.fmt === 'anthropic') { const bd = {model, max_tokens: 8192, messages: [{role: 'user', content: prompt}]};
+    if (tl.length) bd.tools = tl.map(t => ({name: t.name, description: t.description, input_schema: t.inputSchema}));
+    for (let i = 0; i < turns && !j.done; i++) { const r = await kFetch(c, '/v1/messages', bd, sec), uses = (r.content || []).filter(x => x.type === 'tool_use');
+      if (r.stop_reason !== 'tool_use' || !uses.length) return (r.content || []).filter(x => x.type === 'text').map(x => x.text).join('').trim();
+      const res = await Promise.all(uses.map(async u => { const x = await ajTool(j, u.name, u.input); return {type: 'tool_result', tool_use_id: u.id, content: ajStr(x.out), is_error: !!x.err}; }));
+      bd.messages.push({role: 'assistant', content: r.content}, {role: 'user', content: res}); } }
+  else { const bd = {model, messages: [{role: 'user', content: prompt}]};
+    if (tl.length) bd.tools = tl.map(t => ({type: 'function', function: {name: t.name, description: t.description, parameters: t.inputSchema}}));
+    for (let i = 0; i < turns && !j.done; i++) { const r = await kFetch(c, '/chat/completions', bd, sec), m = ((r.choices || [])[0] || {}).message || {}, calls = m.tool_calls || [];
+      if (!calls.length) return (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(x => x.text || '').join('') : '').trim();
+      const res = await Promise.all(calls.map(async k => { let a = {}; try { a = JSON.parse((k.function || {}).arguments || '{}'); } catch (e) {} const x = await ajTool(j, (k.function || {}).name, a); return {role: 'tool', tool_call_id: k.id, content: ajStr(x.out)}; }));
+      bd.messages.push(m, ...res); } }
+  if (j.done) return ''; throw new Error('слишком много вызовов инструментов подряд');
+}
+H['/ai/start'] = async (b, o) => {
+  const tools = (Array.isArray(b.tools) ? b.tools : []).filter(t => t && /^[A-Za-z0-9_-]{1,128}$/.test(String(t.name || ''))).slice(0, 500)
+    .map(t => ({name: String(t.name), description: String(t.description || '').slice(0, 4000), inputSchema: t.inputSchema && typeof t.inputSchema === 'object' ? t.inputSchema : {type: 'object', properties: {}}}));
+  const q = await aiPrep(b, o, tools.length), turns = Math.max(1, Math.min(100, +b.turns || 12));
+  const j = {id: rid(), o, key: rid() + rid(), tools, ev: [], calls: new Map(), wake: [], done: false, sec: q.sec, text: '', err: '', kill: null, seen: Date.now()}; AIJ.set(j.id, j);
+  const mcp = tools.length && !q.c && (q.k === 'claude' || q.k === 'codex') && !q.dev ? 'http://127.0.0.1:' + WPORT + '/aimcp/' + j.key : '';
+  const hold = p => { j.kill = () => { try { if (process.platform === 'win32') execFile('taskkill', ['/pid', String(p.pid), '/t', '/f'], () => {}); else process.kill(-p.pid, 'SIGTERM'); } catch (e) { try { p.kill(); } catch (x) {} } };
+    if (j.done) j.kill(); }; // остановили до запуска — снять сразу
+  (q.c ? kLoop(j, q.c, q.m, q.prompt, turns, q.sec) : aiExec(q, mcp, hold, () => j.done))
+    .then(t => ajEnd(j, null, t), e => ajEnd(j, e));
+  return {job: j.id, tools: q.c || mcp ? tools.length : 0}; // 0 — инструменты DMM этой программе не даются (Gemini CLI, Termux): ответ текстом
 };
+const ajGet = (b, o) => { const j = AIJ.get(String(b.job || '')); if (!j || j.o !== o) throw new Error('нет такой работы (помощник перезапущен?)'); j.seen = Date.now(); return j; };
+H['/ai/poll'] = async (b, o) => { const j = ajGet(b, o);
+  if (!j.ev.length && !j.done) await new Promise(r => { let f; const t = setTimeout(() => { j.wake = j.wake.filter(x => x !== f); r(); }, Math.min(25000, +b.wait || 25000)); f = () => { clearTimeout(t); r(); }; j.wake.push(f); });
+  j.seen = Date.now();
+  if (j.ev.length) return {calls: j.ev.splice(0)};
+  if (!j.done) return {wait: true};
+  AIJ.delete(j.id); if (j.err) throw new Error(j.err); return {done: true, text: j.text}; };
+H['/ai/result'] = async (b, o) => { const j = ajGet(b, o), c = j.calls.get(String(b.id || '')); if (c) { j.calls.delete(String(b.id)); c.ok({out: b.out, err: !!b.err}); } return {ok: !!c}; };
+H['/ai/stop'] = async (b, o) => { const j = AIJ.get(String(b.job || '')); if (j && j.o === o) { if (j.kill) j.kill(); ajEnd(j, new Error('остановлено')); AIJ.delete(j.id); } return {ok: !!j}; };
+// страница пропала (нет /ai/poll 2 минуты; пока страница выполняет инструмент — ждёт ответа, ожидание разрешения тоже, но не дольше срока работы) — работа
+// останавливается; итог, который никто не забрал, — стирается через 10 минут
+setInterval(() => { const t = Date.now(); for (const j of AIJ.values()) if (t - j.seen > (j.done ? 600000 : j.calls.size ? j.sec * 1000 : 120000)) { if (j.kill) j.kill(); ajEnd(j, new Error('страница не спрашивает итог')); AIJ.delete(j.id); } }, 30000).unref();
+// MCP-сервер работы для программы по подписке (только окно помощника, 127.0.0.1): tools/list — инструменты страницы, tools/call — вызов через страницу
+async function aiMcp(req, res, u) {
+  const j = [...AIJ.values()].find(x => '/aimcp/' + x.key === u.pathname && !x.done); if (!j) return send(res, 404, {error: 'нет такой работы'});
+  if (req.method !== 'POST') { res.writeHead(405, {allow: 'POST'}); return res.end(); }
+  let m; try { m = await body(req); } catch (e) { return send(res, 400, {jsonrpc: '2.0', id: null, error: {code: -32700, message: String(e.message || e)}}); }
+  const doo = async (method, p) => {
+    if (method === 'initialize') return {protocolVersion: MCPV.includes(p.protocolVersion) ? p.protocolVersion : MCPV[0], capabilities: {tools: {}}, serverInfo: {name: 'DMM', version: String(VERSION)}};
+    if (method === 'ping') return {};
+    if (method === 'tools/list') return {tools: j.tools};
+    if (method === 'tools/call') { if (!j.tools.some(t => t.name === p.name)) throw Object.assign(new Error('нет инструмента ' + p.name), {rpc: -32602});
+      const x = await ajTool(j, p.name, p.arguments); return {content: [{type: 'text', text: ajStr(x.out)}], isError: !!x.err}; }
+    throw Object.assign(new Error('нет метода ' + method), {rpc: -32601}); };
+  const one = async x => { if (!x || typeof x !== 'object' || x.id == null) return null;
+    try { return {jsonrpc: '2.0', id: x.id, result: await doo(String(x.method || ''), x.params || {})}; }
+    catch (e) { return {jsonrpc: '2.0', id: x.id, error: {code: e.rpc || -32603, message: String(e && e.message || e)}}; } };
+  const out = Array.isArray(m) ? (await Promise.all(m.map(one))).filter(Boolean) : await one(m);
+  if (!out || (Array.isArray(out) && !out.length)) { res.writeHead(202); return res.end(); }
+  send(res, 200, out);
+}
 H['/files'] = async b => {
   const p = within(b.path || '.');
   if (b.op === 'list') { const ls = await fs.readdir(p, {withFileTypes: true}); return {path: path.relative(DIR, p) || '.', items: ls.map(d => ({name: d.name, dir: d.isDirectory()}))}; }
@@ -2111,6 +2198,7 @@ H['/net/off'] = async (b, o) => {
 // окно помощника (WPORT) — только на этом устройстве и только своё: сайт его не читает и не нажимает
 async function win(req, res, u, origin) {
   if (!SELF.includes('http://' + req.headers.host)) return send(res, 403, {error: 'нет доступа'}); // чужое имя (подмена DNS) — нет
+  if (u.pathname.startsWith('/aimcp/')) return aiMcp(req, res, u); // программа по подписке этого устройства — инструменты DMM работы (решение 9)
   if (u.pathname === '/'&& req.method === 'GET') return send(res, 200, PAGE(await DEVP, await LIMP), 'text/html; charset=utf-8');
   const own = k => k === KEY && (!origin || SELF.includes(origin));
   if (u.pathname === '/code' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
@@ -2501,7 +2589,7 @@ async function updCheck() {
       if (!okSyn) { await fs.rm(tmp, {force: true}); console.log('Помощник DMM: скачанная версия ' + v + ' не прошла проверку — не обновляюсь'); return; }
       await fs.rename(tmp, UPD_F); updNew = v; console.log('Помощник DMM: скачана версия ' + v + ', перезапущусь, когда не будет работы');
     }
-    if (INFL || JOBS.size || [...JB.values()].some(j => j.state === 'run') || BR.size || AP.size || pending.size || (SRV_P.size && Date.now() - (UPD_W || (UPD_W = Date.now())) < 3600000)) { setTimeout(updCheck, 60000).unref(); return; } // страница-сервер — до часа (решение 23)
+    if (INFL || JOBS.size || AIJ.size || [...JB.values()].some(j => j.state === 'run') || BR.size || AP.size || pending.size || (SRV_P.size && Date.now() - (UPD_W || (UPD_W = Date.now())) < 3600000)) { setTimeout(updCheck, 60000).unref(); return; } // страница-сервер — до часа (решение 23)
     console.log('Помощник DMM: обновляюсь до версии ' + updNew); process.exit(UPD_CODE);
   } catch (e) { if (process.env.DMM_UPDATE_DEBUG) console.log('обновление: ' + (e && e.message || e)); }
 }
