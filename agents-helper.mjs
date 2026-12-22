@@ -36,10 +36,11 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 24;
+const VERSION = 25;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 25, date: '2026-12-22', items: ['Окно помощника обновляется само после обновления или перезапуска помощника: кнопки входа в нейросети и остальные разделы больше не пропадают, закрывать и открывать DMM Helper не нужно.']},
   {v: 24, date: '2026-12-22', items: ['Браузер для агентов ставится сам сразу после запуска помощника, не дожидаясь агента (DMM Helper — около 272 МБ, в том числе по мобильному интернету; компьютер без своего браузера — Chrome for Testing); не поставился — снова через 30 минут.', 'Кнопка «Обновить Claude Code» и «Обновить Codex» — только когда вышла новая версия; иначе написано, что стоит последняя. Если помощник не может обновить сейчас, причина видна рядом с кнопкой.']},
   {v: 23, date: '2026-12-22', items: ['По адресу помощника открывается интерфейс DMM из Helpers: браузер сохраняет его и открывает без сети; сам помощник интерфейс не хранит и не отдаёт.', 'Страница по адресу помощника сразу предлагает войти в сеть устройств паролем.', 'В окне помощника — что изменилось после обновления и что нового в сборке DMM Helper.']},
   {v: 22, date: '2026-12-22', items: ['Браузер для агентов в DMM Helper: Chromium ставится сам в фоне, вход в аккаунты — в окне помощника, карточка «Браузер для агентов».']},
@@ -95,6 +96,7 @@ const CODE_MS = 10 * 60000;
 const newCode = () => { code = String(crypto.randomInt(100000, 1000000)); codeTill = Date.now() + CODE_MS; fails = 0; console.log('\nКод для подключения страницы: ' + code + ' (10 минут; новый — в окне помощника)\n'); };
 const codeOn = () => !!code && Date.now() < codeTill;
 const KEY = crypto.randomBytes(16).toString('hex'); // секрет окна разрешений: страница сайта его не знает
+const BOOT = crypto.randomBytes(8).toString('hex'); // номер этого запуска (запрос 51, решение 1): не секрет, из KEY не выводится; окно сверяет его через /boot и после перезапуска загружает себя заново
 await fs.mkdir(DIR, {recursive: true});
 
 // ---------- разрешения
@@ -147,7 +149,7 @@ button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--li
 <div class="c"><b>Подтверждения</b><div id="md"></div></div>
 <div class="c"><b>Свои инструменты</b><div id="tl"></div><div class="f"><input id="tn" placeholder="Название"><input id="td" placeholder="Описание — что делает"><input id="tf" placeholder="Папка, например /home/me/tools/report"><input id="tm" placeholder="Главный файл, например main.py"><button id="ta" class="y">Добавить</button> <span class="m" id="te"></span></div></div>
 ${lim.length ? '<div class="c"><b>Ограничения на этом устройстве</b><ul>' + lim.map(x => '<li>' + esc(x).replace(/--[a-z-]+/g, '<code>$&</code>') + '</li>').join('') + '</ul></div>' : ''}</main>
-<script>const K=${JSON.stringify(KEY)};const l=document.getElementById('l');
+<script>const K=${JSON.stringify(KEY)},RN=${JSON.stringify(BOOT)};setInterval(async()=>{try{const j=await (await fetch('/boot',{cache:'no-store'})).json();if(j.run&&j.run!==RN)location.reload()}catch(e){}},3000);/* помощник перезапустился — новый ключ (запрос 51) */const l=document.getElementById('l');
 let ln='',LU='';function upd(j){const s=JSON.stringify([j.upd,j.apkNew]);if(s===LU)return;LU=s;const u=document.getElementById('up');u.textContent='';
 const box=(t,L,btn)=>{const c=document.createElement('div');c.className='c';const b=document.createElement('b');b.textContent=t;c.append(b);
   L.forEach(x=>{const h=document.createElement('div');h.className='m';h.textContent='Версия '+x.v+(x.date?' · '+x.date:'');const ul=document.createElement('ul');(x.items||[]).forEach(i=>{const li=document.createElement('li');li.textContent=i;ul.append(li)});c.append(h,ul)});if(btn)c.append(btn);u.append(c)};
@@ -2448,6 +2450,7 @@ async function win(req, res, u, origin) {
   if (!SELF.includes('http://' + req.headers.host)) return send(res, 403, {error: 'нет доступа'}); // чужое имя (подмена DNS) — нет
   if (u.pathname.startsWith('/aimcp/')) return aiMcp(req, res, u); // программа по подписке этого устройства — инструменты DMM работы (решение 9)
   if (u.pathname === '/'&& req.method === 'GET') return send(res, 200, PAGE(await DEVP, await LIMP), 'text/html; charset=utf-8');
+  if (u.pathname === '/boot' && req.method === 'GET') return send(res, 200, {run: BOOT}); // номер запуска для окна (запрос 51): без ключа, после проверки Host, без CORS
   const own = k => k === KEY && (!origin || SELF.includes(origin));
   if (u.pathname === '/code' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
     const on = codeOn(); return send(res, 200, {upd: cfg.seenV && cfg.seenV < VERSION ? {from: cfg.seenV, to: VERSION, items: CHANGES.filter(c => c.v > cfg.seenV)} : null, apkNew: APKN && APKN.vc > APKV ? {vc: APKN.vc, have: APKV, items: APKN.items} : null, code: on ? code : '', left: on ? Math.round((codeTill - Date.now()) / 1000) : 0, lock: Date.now() < lockTill, nfy: NFY, net: {url: NET.url, msg: NET.msg, chk: NET.chk, reg: NET.reg, mcp: NET.url ? (ownUse() ? cfg.own : NET.url) + '/connector/' + cfg.mcpKey : '', own: cfg.own || '', use: ownUse(), relay: isRelay(), rel: NET.rel, ochk: NET.ochk, port: PORT, lan: lanUrls()}}); }
