@@ -42,10 +42,11 @@ const argv = process.argv.slice(2);
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 27;
+const VERSION = 28;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 28, date: '2026-12-24', items: ['Вверху окна помощника — версия помощника и сборка приложения DMM Helper.', 'Помощник проверяет свою новую версию раз в минуту, а не раз в 6 часов (файл скачивается, только если он изменился); новую сборку DMM Helper — тоже раз в минуту и пишет о ней в окне.', 'Кнопка «Проверить обновление»: проверяет сразу; новая версия есть — помощник обновляется сразу или пишет, какую работу ждёт; на телефоне заодно проверяется новая сборка DMM Helper.']},
   {v: 27, date: '2026-12-24', items: ['Работу сохранений без открытой вкладки помощник ведёт движком DMM из Helpers — отдельной программой, без браузера; на телефоне тоже.', 'Движку закрыты адреса этого устройства, частные и служебные адреса сетей (в том числе домашней), кроме адресов ваших нейросетей и MCP-серверов.', 'Браузер для агентов на телефоне снова ставится: репозиторий Termux сменил вид списка пакетов («в InRelease нет …Packages.xz»).', 'Кнопка «Поставить сейчас» в разделе «Браузер для агентов» — не ждать следующей попытки через 30 минут.', 'Вместо «Страница по таймеру сама не откроется» — понятная строка: таймеры при закрытой странице срабатывают, когда работа сохранения идёт на этом помощнике («Где идёт работа»); тогда строки нет.']},
   {v: 26, date: '2026-12-22', items: ['Разделы окна помощника сворачиваются (на телефоне свёрнуты, «Нейросети» открыты, пока вход не сделан).', 'Раздел «Разрешения»: что помощнику можно делать по просьбе агентов — переключатель «Можно / Нельзя» у каждой возможности; на телефоне с DMM Helper сборки 6 — камера, микрофон, местоположение, датчики, Bluetooth, Wi‑Fi, контакты, календарь, СМС, звонки и другие, с разрешением Android по кнопке.', 'Команды, свои инструменты и нейросети больше не получают ключ службы DMM Helper; окно помощника в DMM Helper открывается только в самом приложении.']},
   {v: 25, date: '2026-12-22', items: ['Окно помощника обновляется само после обновления или перезапуска помощника: кнопки входа в нейросети и остальные разделы больше не пропадают, закрывать и открывать DMM Helper не нужно.']},
@@ -68,6 +69,7 @@ if (!ORIGINS.length) { console.error('Укажите сайт: node agents-helpe
 // Процесс-обёртка запускает помощника отдельным процессом — свою версию или скачанную, если она новее; помощник, скачав новую, ждёт, пока нет работы,
 // и выходит с кодом 75 — обёртка запускает новую. Те же параметры, порты, ключ сети и настройки: файл ~/.agents-helper.json общий.
 const UPD_URL = process.env.DMM_UPDATE_URL || 'https://raw.githubusercontent.com/onelinkservice/Helpers/main/agents-helper.mjs'; // файл в корне репозитория (ответ 19.12.2026: «давай сразу в репозиторий… удаляй старые версии, публикуй новые»), не выпуск
+const UPD_EVERY = +process.env.DMM_UPDATE_EVERY || 60000; // проверка новой версии помощника и сборки DMM Helper — раз в минуту (запрос 53, слова пользователя «каждую минуту»)
 const NOUPD = argv.includes('--no-update'), UPD_F = path.join(os.homedir(), '.agents-helper-update.mjs'), UPD_CODE = 75;
 const verOf = t => { const m = /^const VERSION = (\d+);/m.exec(String(t || '')); return m ? +m[1] : 0; };
 const updVer = async () => { try { return verOf(await fs.readFile(UPD_F, 'utf8')); } catch (e) { return 0; } };
@@ -150,7 +152,7 @@ const PAGE = (d, lim) => `<!doctype html><html lang="ru"><head><meta charset="ut
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:24px 16px}main{max-width:720px;margin:0 auto;overflow-wrap:anywhere}h1{font-size:20px;margin:0 0 4px}
 .c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:8px;font-size:13px}
 button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}details.c>summary{cursor:pointer;list-style:none}details.c>summary::-webkit-details-marker{display:none}details.c>summary::before{content:'▸ ';opacity:.6}details.c[open]>summary::before{content:'▾ '}details.c[open]>summary{margin-bottom:6px}.pr{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.pr .t input{width:auto}</style></head>
-<body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
+<body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m" id="ver">Помощник: версия ${VERSION}${DMMAPP ? ' · приложение DMM Helper: сборка ' + APKV : ''} <button id="upn" onclick="this.disabled=true;document.getElementById('ups').textContent='Проверяю…';post('/updnow',{}).then(r=>{document.getElementById('ups').textContent=(r.st||r.error||'')+' Проверено в '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'.'+(r.apk?' Есть новая сборка DMM Helper '+r.apk+': приложение скачает её само (при запуске и раз в 6 часов; сразу — «Остановить» и «Запустить» внизу окна) и предложит поставить.':'')}).catch(()=>{document.getElementById('ups').textContent='Помощник перезапускается — окно откроется заново.'}).finally(()=>{this.disabled=false})">Проверить обновление</button> <span id="ups"></span></div><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
 <div id="up"></div><div id="nh"></div><div id="l"></div>
 <details class="c" data-s="ai"><summary><b>Нейросети</b></summary><div class="m">По подписке — программа, в которую вы вошли на этом устройстве; по ключу API — запросы шлёт сам помощник, каждый оплачивается у сервиса. Ключи хранятся только на этом устройстве.</div><div id="ai"></div>
 <div class="f"><b>Другой сервис</b><input id="xn" placeholder="Название, например OpenRouter"><input id="xu" placeholder="Адрес API, например https://openrouter.ai/api/v1"><select id="xf"><option value="openai">Формат API как у OpenAI</option><option value="anthropic">Формат API как у Claude</option></select><input id="xk" type="password" autocomplete="off" placeholder="Ключ API"><button id="xa" class="y">Добавить</button><span class="m" id="xe"></span></div></details>
@@ -2602,6 +2604,9 @@ async function win(req, res, u, origin) {
     const m = await x.c.send('Page.getLayoutMetrics'), v = m.cssVisualViewport || m.visualViewport, r = await x.c.send('Page.captureScreenshot', {format: 'jpeg', quality: 60});
     return send(res, 200, {w: v.clientWidth, h: v.clientHeight, jpg: r.data}); }
   // «Поставить сейчас» в окне: установка браузера для агентов сразу, не дожидаясь следующей попытки через 30 минут (только DMM Helper — Chromium Termux)
+  if (u.pathname === '/updnow' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); // «Проверить обновление» (запрос 53)
+    if (NOUPD || process.env.DMM_WORKER !== '1') return send(res, 200, {st: 'Обновление этого помощника выключено (запущен без самообновления).'});
+    await updCheck(true); if (DMMAPP) await apkCheck(); return send(res, 200, {st: UPD_ST, apk: APKN && APKN.vc > APKV ? APKN.vc : 0}); }
   if (u.pathname === '/brinstall' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
     if (!TXON) return send(res, 400, {error: 'на этом устройстве браузер ставится иначе'}); if (DMMAPP && APKV < 5) return send(res, 400, {error: 'нужен DMM Helper сборки 5 или новее'});
     if (await chrReady()) return send(res, 200, {ok: true, ready: true});
@@ -3127,7 +3132,7 @@ serve(false).listen(PORT, '127.0.0.1', () => {
   limNow().then(L => { if (L.length) console.log('Ограничения на этом устройстве:\n - ' + L.join('\n - ') + '\n'); });
   tunnel(); setInterval(tunnel, 10000).unref();
   if (DMMAPP && APKV >= HWV) setTimeout(() => { hwSync().catch(() => {}); }, 2000).unref(); // переключатели «Разрешений» — службе DMM Helper (решение 6)
-  if (!NOUPD && process.env.DMM_WORKER === '1') { setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY || 20000).unref(); setInterval(updCheck, 6 * 3600000).unref(); setTimeout(apkCheck, 25000).unref(); setInterval(apkCheck, 6 * 3600000).unref(); setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); }
+  if (!NOUPD && process.env.DMM_WORKER === '1') { setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY || 20000).unref(); setInterval(updCheck, UPD_EVERY).unref(); setTimeout(apkCheck, 25000).unref(); setInterval(apkCheck, UPD_EVERY).unref(); setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); }
   else if (process.env.DMM_BR_AUTO === '1') setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); // тест: сам ставит и без рабочего процесса
 });
 // проверка обновления: файл помощника из корня репозитория Helpers; версия новее — сохраняется (только владельцу), проверяется синтаксис;
@@ -3135,22 +3140,36 @@ serve(false).listen(PORT, '127.0.0.1', () => {
 let updNew = 0, UPD_W = 0;
 // новая сборка DMM Helper и её изменения (запрос 45, решение 4): apk.json и apk-changes.json рядом с файлом помощника в Helpers; ставит сборку само приложение
 async function apkCheck() { if (!DMMAPP) return; try { const base = UPD_URL.replace(/[^/]*$/, ''), g = async f => { const r = await fetch(base + f, {signal: AbortSignal.timeout(30000)}); if (!r.ok) throw new Error(f + ': ' + r.status); return r.json(); };
-  const a = await g('apk.json'); if (!(+a.vc > APKV)) { APKN = null; return; } let L = []; try { const c = await g('apk-changes.json'); L = (Array.isArray(c) ? c : []).filter(x => x && +x.v > APKV && Array.isArray(x.items)).map(x => ({v: +x.v, date: String(x.date || ''), items: x.items.map(String)})); } catch (e) {}
+  const a = await g('apk.json'); if (!(+a.vc > APKV)) { APKN = null; return; } if (APKN && APKN.vc === +a.vc) return; /* та же новая сборка — её изменения уже есть: раз в минуту один запрос */ let L = []; try { const c = await g('apk-changes.json'); L = (Array.isArray(c) ? c : []).filter(x => x && +x.v > APKV && Array.isArray(x.items)).map(x => ({v: +x.v, date: String(x.date || ''), items: x.items.map(String)})); } catch (e) {}
   APKN = {vc: +a.vc, items: L}; } catch (e) { if (process.env.DMM_UPDATE_DEBUG) console.log('сборка DMM Helper: ' + (e && e.message || e)); } }
-async function updCheck() {
+let UPD_ST = '', UPD_T = null, UPD_ET = '', UPD_EM = '', UPD_P = null, UPD_X = false, UPD_NEXT = 0, UPD_BO = 0;
+// что с обновлением — для окна помощника («Проверить обновление», запрос 53); UPD_T — одна ждущая повторная проверка; UPD_ET — метка (ETag) последнего
+// отвергнутого или не нового файла и UPD_EM — что о нём сказать (304 — файл тот же); UPD_P — идущая проверка (вторая ждёт её); UPD_X — уже выхожу;
+// UPD_NEXT, UPD_BO — пауза после отказа Helpers (429/403): 2, 4, 8… минут, не больше часа, или сколько сказал Retry-After
+const updBusy = () => !!(INFL || JOBS.size || AIJ.size || [...JB.values()].some(j => j.state === 'run') || BR.size || AP.size || pending.size || (SRV_P.size && Date.now() - (UPD_W || (UPD_W = Date.now())) < 3600000)); // страница-сервер — до часа (решение 23)
+const updWhy = () => [INFL && 'запрос к помощнику', (JOBS.size || AIJ.size || [...JB.values()].some(j => j.state === 'run')) && 'задание', BR.size && 'сессия браузера', AP.size && 'сессия приложения', pending.size && 'вопрос в окне помощника', SRV_P.size && Date.now() - UPD_W < 3600000 && 'работа сохранения (жду не дольше часа)'].filter(Boolean);
+const updCheck = force => UPD_P || (UPD_P = updRun(force).finally(() => { UPD_P = null; })); // force — кнопка: и во время паузы после отказа
+async function updRun(force) {
+  if (UPD_X) return; clearTimeout(UPD_T);
   try {
     if (!updNew) {
-      const r = await fetch(UPD_URL, {redirect: 'follow', signal: AbortSignal.timeout(60000)});
-      if (!r.ok) return; const t = await r.text(), v = verOf(t);
-      if (v <= VERSION || !t.startsWith('#!/usr/bin/env node')) return;
+      if (!force && Date.now() < UPD_NEXT) return;
+      const r = await fetch(UPD_URL, {redirect: 'follow', signal: AbortSignal.timeout(60000), headers: UPD_ET ? {'if-none-match': UPD_ET} : {}}); // файл не менялся — ответ 304 без файла: проверка раз в минуту почти не тратит трафик
+      if (r.status === 304) { UPD_BO = 0; UPD_ST = UPD_EM; return; }
+      if (r.status === 429 || r.status === 403) { const ra = +r.headers.get('retry-after'); UPD_BO = Math.min(60, (UPD_BO || 1) * 2); UPD_NEXT = Date.now() + (ra > 0 ? Math.min(ra, 3600) * 1000 : UPD_BO * 60000);
+        UPD_ST = 'Helpers ответил ' + r.status + ' (слишком много запросов): следующая проверка через ' + Math.ceil((UPD_NEXT - Date.now()) / 60000) + ' мин.'; return; }
+      if (!r.ok) { UPD_ST = 'Не удалось проверить обновление: Helpers ответил ' + r.status + '.'; return; } UPD_BO = 0; const t = await r.text(), v = verOf(t), et = r.headers.get('etag') || '';
+      if (!t.startsWith('#!/usr/bin/env node')) { UPD_ET = et; UPD_ST = UPD_EM = 'Ответ Helpers не похож на файл помощника — не обновляюсь.'; return; }
+      if (v <= VERSION) { UPD_ET = et; UPD_ST = UPD_EM = 'Новой версии нет: у вас последняя (' + VERSION + ').'; return; }
       const tmp = UPD_F.replace(/\.mjs$/, '.part.mjs'); /* .mjs — node --check читает его как модуль */ await fs.writeFile(tmp, t, {mode: 0o600});
       const okSyn = await new Promise(res => execFile(process.execPath, ['--check', tmp], e => { if (e && process.env.DMM_UPDATE_DEBUG) console.log(String(e.message).slice(0, 600)); res(!e); }));
-      if (!okSyn) { await fs.rm(tmp, {force: true}); console.log('Помощник DMM: скачанная версия ' + v + ' не прошла проверку — не обновляюсь'); return; }
+      if (!okSyn) { await fs.rm(tmp, {force: true}); console.log('Помощник DMM: скачанная версия ' + v + ' не прошла проверку — не обновляюсь'); UPD_ET = et; UPD_ST = UPD_EM = 'Скачанная версия ' + v + ' не прошла проверку — не обновляюсь.'; return; } // метка — тот же файл больше не качается
       await fs.rename(tmp, UPD_F); updNew = v; console.log('Помощник DMM: скачана версия ' + v + ', перезапущусь, когда не будет работы');
     }
-    if (INFL || JOBS.size || AIJ.size || [...JB.values()].some(j => j.state === 'run') || BR.size || AP.size || pending.size || (SRV_P.size && Date.now() - (UPD_W || (UPD_W = Date.now())) < 3600000)) { setTimeout(updCheck, 60000).unref(); return; } // страница-сервер — до часа (решение 23)
-    console.log('Помощник DMM: обновляюсь до версии ' + updNew); process.exit(UPD_CODE);
-  } catch (e) { if (process.env.DMM_UPDATE_DEBUG) console.log('обновление: ' + (e && e.message || e)); }
+    if (updBusy()) { UPD_ST = 'Скачана версия ' + updNew + ': перезапущусь, когда закончится: ' + updWhy().join(', ') + '.'; UPD_T = setTimeout(updCheck, 60000); UPD_T.unref(); return; }
+    console.log('Помощник DMM: обновляюсь до версии ' + updNew); UPD_ST = 'Обновляюсь до версии ' + updNew + ': окно откроется заново через несколько секунд.'; UPD_X = true;
+    setTimeout(() => { if (updBusy()) { UPD_X = false; UPD_ST = 'Скачана версия ' + updNew + ': перезапущусь, когда закончится: ' + updWhy().join(', ') + '.'; UPD_T = setTimeout(updCheck, 60000); UPD_T.unref(); return; } process.exit(UPD_CODE); }, 1500); // окно успевает получить ответ; за это время пришла работа — выход отложен
+  } catch (e) { UPD_ST = 'Не удалось проверить обновление: ' + ((e && e.message) || e) + '.'; if (process.env.DMM_UPDATE_DEBUG) console.log('обновление: ' + (e && e.message || e)); }
 }
 
 // ---------- процесс движка (запрос 46, решение 3): раздел движка — в vm с адаптерами места запуска (DMM_IO: envHost), без require и process.
