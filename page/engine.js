@@ -456,7 +456,7 @@ return {check,next,after,text,DAYS,KINDS};
 })();
 /* ---------- Schema: формат данных с номером версии. Старые версии переводятся только здесь — при загрузке сохранения, сценария или выгрузки ---------- */
 const Schema={
-  V:17,
+  V:18,
   /* v1 (до 02.12.2026) → v2: агенты списком с именами (agentList), без служебного агента «teacher»; таблицы — только в tables;
      у блоков нет поля exec, шаги всегда массив; у передачи нет replyTo; в диалоге нет служебных строк, карты прежнего вида нет.
      v2 → v3 (06.12.2026): сообщения агентов и логи — не таблицы: строки «Сообщения» → сообщения диалога, «Логи» → логи;
@@ -478,6 +478,7 @@ const Schema={
        в старом сохранении сценариев нет — все агенты в одном сценарии «Полный сценарий», виджетов нет.
      v14 → v15 (19.12.2026, запрос 43, решения 14–16): у сценария — подключённые агенты других сценариев (link, пустой список); в данных сохранения — его общее
        (mcp, chat, rchat, tools); у старого сохранения общего нет — его берёт Scenario.apply из открытого.
+     v17 → v18 (24.12.2026, запрос 47, решение 5): у виджета — назначенные таблицы data [{table, cols, can}]; в старом — пусто; и вид для экрана телефона phone {html, w, h} (запрос 50) — в старом нет
      v16 → v17 (22.12.2026, запрос 46, решение 1): вид — открытый агент (cur), диалог (dlg), сценарий в верхнем поле (grp) — не в данных: он в настройках интерфейса этого браузера на сохранение (dmm-view-<сохранение>), не в обмене и не в .dmm
      v15 → v16 (19.12.2026, запрос 30, решение 18): у диалога может быть снимок запусков (ck) и очередь непринятых сообщений (rcq); в старом их нет — запусков нет, данные не меняются */
   migrate(d){
@@ -501,6 +502,7 @@ const Schema={
     if(!(o.v>=15))Schema.v15(o);
     if(!(o.v>=16))Schema.v16(o);
     if(!(o.v>=17))Schema.v17(o);
+    if(!(o.v>=18))Schema.v18(o);
     o.v=Schema.V;return o},
   /* содержимое файла .dmm (app:'DMM') — сценарий из частей: данные сценария (scn), общее (user: коннекторы, чат с Ассистентом, модель диалога, инструменты), настройки (ls), файлы (files).
      До 11.12.2026 у файла своя нумерация раскладки (v 1–4), с 11.12.2026 — версия данных Schema.V; меняется вид любой части — Schema.V +1 и шаг.
@@ -540,6 +542,7 @@ const Schema={
   v14(o){if(Array.isArray(o.groups)&&o.groups.length)return;o.groups=[{id:'g1',name:'Полный сценарий',agents:(Array.isArray(o.agentList)?o.agentList:[]).map(a=>a&&a.key).filter(Boolean)}];
     o.grp='g1';if(!Array.isArray(o.widgets))o.widgets=[];(Array.isArray(o.dialogs)?o.dialogs:[]).forEach(D=>{if(D&&!D.grp)D.grp='g1'})},
   v17(o){delete o.cur;delete o.dlg;delete o.grp},
+  v18(o){(Array.isArray(o.widgets)?o.widgets:[]).forEach(w=>{if(w&&!Array.isArray(w.data))w.data=[]})},
   v16(o){},
   v15(o){(Array.isArray(o.groups)?o.groups:[]).forEach(g=>{if(g&&typeof g==='object'&&!Array.isArray(g.link))g.link=[]})},
   v13(o){const SK=/^pc:(browser|app)_(start$)?/,all=[];
@@ -751,7 +754,7 @@ function load(d){MSGV++;
       State.groups.forEach(g=>{g.link=[...new Set(g.link)].filter(k=>State.ag[k]&&!g.agents.includes(k))})}/* подключены — только существующие агенты других сценариев */
     State.grp=State.scnOf(vw.grp)?vw.grp:State.groups[0].id;
     State.dialogs.forEach(D=>{const g=(Array.isArray(d.dialogs)?d.dialogs:[]).find(x=>x&&String(x.id)===D.id);D.grp=g&&State.scnOf(g.grp)?g.grp:State.groups[0].id});
-    State.widgets=(Array.isArray(d.widgets)?d.widgets:[]).filter(w=>w&&w.id).map(w=>({id:String(w.id),grp:State.scnOf(w.grp)?w.grp:State.groups[0].id,d:State.dialog(w.d)?String(w.d):'',x:+w.x||0,y:+w.y||0,w:+w.w||360,h:+w.h||260,fix:!!w.fix,req:String(w.req||''),att:Array.isArray(w.att)?w.att:[],html:String(w.html||'')}));
+    State.widgets=(Array.isArray(d.widgets)?d.widgets:[]).filter(w=>w&&w.id).map(w=>({id:String(w.id),grp:State.scnOf(w.grp)?w.grp:State.groups[0].id,d:State.dialog(w.d)?String(w.d):'',x:+w.x||0,y:+w.y||0,w:+w.w||360,h:+w.h||260,fix:!!w.fix,req:String(w.req||''),att:Array.isArray(w.att)?w.att:[],html:String(w.html||''),data:wData(w.data),phone:w.phone&&typeof w.phone==='object'&&w.phone.html?{html:String(w.phone.html),w:+w.phone.w||320,h:+w.phone.h||160}:null}));
     State.cur=vw.cur&&State.names[vw.cur]?vw.cur:State.order[0];
     ready=true;viewKeep();Bus.emit('loaded');commit();
 }
@@ -830,6 +833,8 @@ function dlgDel(d){const D=dOf(d);State.dialogs.splice(State.dialogs.indexOf(D),
 const MSG={rchat:d=>dOf(d).msgs,chat:()=>State.chat.msgs},MEV={rchat:'dialog',chat:'achat'};
 /* снимок хода Ассистента (запрос 46, решение 5): что сделано в идущем ходе — переживает закрытие страницы; null — ход кончился */
 function chatTurn(o){State.chat.turn=o?JSON.parse(JSON.stringify(o)):null;commit()}
+/* переписка Ассистента и снимок хода из копии (помощник взял ход, запрос 54) */
+function chatPut(ch){State.chat.msgs=(Array.isArray(ch.msgs)?ch.msgs:[]).slice(-60);State.chat.turn=ch.turn&&typeof ch.turn==='object'&&Array.isArray(ch.turn.acts)?JSON.parse(JSON.stringify(ch.turn)):null;MSGV++;commit();Bus.emit('achat',{})}
 /* MSGV — номер изменения переписок: порт окон пересобирает переписки диалогов, только когда он вырос (запрос 46, решение 2) */
 let MSGV=0;
 function msgAdd(w,m,d){MSG[w](d).push(m);MSGV++;commit();Bus.emit(MEV[w],{d:d||State.dlg});return m}
@@ -901,12 +906,14 @@ function tblCreate(i){
 function tblDelete(name){
   const T=tblDef(name);const n=(State.tables[T.name]||{rows:[]}).rows.length;
   delete State.tables[T.name];Object.keys(State.ag).forEach(k=>{if(State.ag[k].access)delete State.ag[k].access[T.name]});delete State.open().access[T.name];
+  State.widgets.forEach(w=>{w.data=(w.data||[]).filter(x=>x.table!==T.name)});/* виджеты её больше не видят (запрос 47) */
   tblDone();return 'Удалена таблица «'+T.name+'» (строк было: '+n+')'}
 function tblRename(name,nw){
   const T=tblDef(name);nw=tblName(nw);const old=T.name;
   const o={};Object.keys(State.tables).forEach(n=>{o[n===old?nw:n]=State.tables[n]});State.tables=o;/* место таблицы в списке — прежнее */
   Object.keys(State.ag).forEach(k=>{const a=State.ag[k].access;if(a&&old in a){a[nw]=a[old];delete a[old]}});if(old in State.open().access){State.open().access[nw]=State.open().access[old];delete State.open().access[old]}
   tblBlocks(st=>{if(st.tbl&&st.tbl.table===old)st.tbl.table=nw;if(st.cx&&Array.isArray(st.cx.cols))st.cx.cols.forEach(c=>{if(c.table===old)c.table=nw})});
+  State.widgets.forEach(w=>(w.data||[]).forEach(x=>{if(x.table===old)x.table=nw}));/* виджеты — вместе с таблицей (запрос 47) */
   tblDone();return 'Таблица «'+old+'» переименована в «'+nw+'»'}
 function tblAddCol(i){
   const T=tblDef(i.table);const c=tblColName(T,i.col),t=State.tables[T.name];
@@ -915,14 +922,16 @@ function tblAddCol(i){
   if(i.type){t.types=t.types||{};t.types[c]=i.type}if(String(i.desc||'').trim()){t.descs=t.descs||{};t.descs[c]=String(i.desc)}
   tblDone();return 'В таблицу «'+T.name+'» добавлена колонка «'+c+'»'}
 function tblRenCol(table,col,nw){
-  const T=tblDef(table);tblHasCol(T,col);nw=tblColName(T,nw);const t=State.tables[T.name],m={table:T.name,ren:{[col]:nw},drop:[]};
+  const T=tblDef(table);tblHasCol(T,col);wNumGuard(T.name,col);nw=tblColName(T,nw);const t=State.tables[T.name],m={table:T.name,ren:{[col]:nw},drop:[]};
   t.cols=t.cols.map(c=>c===col?nw:c);tblColsIn(t,m);tblColsInSteps(m);
   tblBlocks(st=>{if(st.cx&&Array.isArray(st.cx.cols))st.cx.cols.forEach(c=>{if(c.table===T.name&&c.col===col)c.col=nw})});
+  State.widgets.forEach(w=>(w.data||[]).forEach(x=>{if(x.table===T.name)x.cols=x.cols.map(c=>c===col?nw:c)}));
   tblDone();return 'В таблице «'+T.name+'» колонка «'+col+'» переименована в «'+nw+'»'}
 function tblDelCol(table,col){
-  const T=tblDef(table);tblHasCol(T,col);if(T.cols.length<2)throw new Error('Нельзя удалить последнюю колонку');const t=State.tables[T.name],m={table:T.name,ren:{},drop:[col]};
+  const T=tblDef(table);tblHasCol(T,col);wNumGuard(T.name,col);if(T.cols.length<2)throw new Error('Нельзя удалить последнюю колонку');const t=State.tables[T.name],m={table:T.name,ren:{},drop:[col]};
   t.cols=t.cols.filter(c=>c!==col);tblColsIn(t,m);tblColsInSteps(m);
   tblBlocks(st=>{if(st.cx&&Array.isArray(st.cx.cols))st.cx.cols=st.cx.cols.filter(c=>!(c.table===T.name&&c.col===col))});
+  State.widgets.forEach(w=>(w.data||[]).forEach(x=>{if(x.table===T.name)x.cols=x.cols.filter(c=>c!==col)}));
   tblDone();return 'Из таблицы «'+T.name+'» удалена колонка «'+col+'»'}
 function tblUpdCol(i){
   const T=tblDef(i.table);tblHasCol(T,i.col);const t=State.tables[T.name];
@@ -1019,8 +1028,18 @@ function grpDel(id){const g=State.scnOf(id);if(!g)return;if(State.groups.length<
   g.agents.slice().forEach(agDel);State.groups=State.groups.filter(x=>x!==g);const to=State.groups[0].id;
   State.widgets=State.widgets.filter(w=>w.grp!==id);State.dialogs.forEach(D=>{if(D.grp===id)D.grp=to});if(State.grp===id)State.grp=to;
   commit();Bus.emit('groups');Bus.emit('widgets');Bus.emit('dialogs')}
-/* виджеты поля «Интерфейс»: {id, grp — сценарий, x, y, w, h, req — запрос, att — приложенные файлы {id, name, type}, html — код виджета} */
-function widAdd(o){const id='w'+Date.now().toString(36);State.widgets=State.widgets.concat([Object.assign({id,grp:State.grp,d:'',x:0,y:0,w:360,h:260,req:'',att:[],html:''},o,{id})]);commit();Bus.emit('widgets');return id}
+/* виджеты поля «Интерфейс»: {id, grp — сценарий, x, y, w, h, req — запрос, att — приложенные файлы {id, name, type}, html — код виджета; data — назначенные таблицы [{table, cols, can}] (запрос 47) */
+const W_CAN=['read','add','set','del'];
+function wData(a){return (Array.isArray(a)?a:[]).filter(x=>x&&typeof x==='object'&&String(x.table||'').trim()).map(x=>({table:String(x.table),cols:(Array.isArray(x.cols)?x.cols:[]).map(String),can:(Array.isArray(x.can)?x.can:['read']).map(String).filter(c=>W_CAN.includes(c))}))}
+/* «№» таблицы, где виджету можно менять или удалять строки, — его нельзя переименовать или удалить (запрос 47, решение 2) */
+function wNumGuard(table,col){if(col!=='№')return;const w=State.widgets.find(w=>(w.data||[]).some(x=>x.table===table&&(x.can.includes('set')||x.can.includes('del'))));if(w)throw new Error('Колонка «№» таблицы «'+table+'» нужна виджету «'+(String(w.req).split('\n')[0]||w.id).slice(0,60)+'»: по ней он меняет и удаляет строки')}
+/* назначить виджету таблицы: таблицы и колонки — существующие; можно менять или удалять — у таблицы есть «№» (нет — добавляется, строки получают номера по порядку) */
+function widData(id,data){const w=State.widgets.find(x=>x.id===id);if(!w)throw new Error('Нет виджета '+id);const D=wData(data);
+  D.forEach(x=>{const T=tblDef(x.table),t=State.tables[T.name];x.table=T.name;x.cols=x.cols.length?x.cols:t.cols.filter(c=>c!=='№');x.cols.forEach(c=>{if(!t.cols.includes(c))throw new Error('В таблице «'+T.name+'» нет колонки «'+c+'»')});if(!x.can.length)x.can=['read'];
+    if((x.can.includes('set')||x.can.includes('del'))&&!t.cols.includes('№')){t.cols.unshift('№');let n=0;t.rows.forEach(r=>{r['№']=String(++n)})}});
+  w.data=D;commit();Bus.emit('widgets',{id});Bus.emit('tables');return 'Виджету назначены таблицы: '+(D.map(x=>'«'+x.table+'» ('+x.can.join(', ')+')').join('; ')||'нет')}
+
+function widAdd(o){const id='w'+Date.now().toString(36);State.widgets=State.widgets.concat([Object.assign({id,grp:State.grp,d:'',x:0,y:0,w:360,h:260,req:'',att:[],html:'',data:[]},o,{id})]);commit();Bus.emit('widgets');return id}
 function widSet(id,o){const w=State.widgets.find(x=>x.id===id);if(!w)return;Object.assign(w,o,{id});commit();Bus.emit('widgets',{id})}
 function widDel(id){State.widgets=State.widgets.filter(x=>x.id!==id);commit();Bus.emit('widgets')}
 /* ---------- отмена и возврат: схемы, доступ и таблицы из снимка ---------- */
@@ -1029,10 +1048,10 @@ function restore(o){MSGV++;
   TablesModel.TABLES.forEach(T=>{const x=o.tb[T.name],t=State.tables[T.name];if(!x||!t)return;t.cols=x.cols;if(x.rows)t.rows=x.rows;t.types=x.types;t.descs=x.descs});
   commit();Bus.emit('restored')}
 return {data,commit,load,ready:()=>ready,restore,result:resSet,view:viewSet,msgv:()=>MSGV,
-  run:{res:runRes,log:runLog,clear:runClear,results:runResults,row:rowAdd,rowSet,rowsDel,rows:rowsAll},mail:{send:mailSend,answer:mailAnswer,set:mailSet},log:{add:logAdd,clear:logClear},timer:{set:tmrSet,del:tmrDel,next:tmrNext},tools:{add:toolAdd,del:toolDel},group:{add:grpAdd,set:grpSet,del:grpDel,cur:grpCur,link:grpLink,unlink:grpUnlink},widget:{add:widAdd,set:widSet,del:widDel},
+  run:{res:runRes,log:runLog,clear:runClear,results:runResults,row:rowAdd,rowSet,rowsDel,rows:rowsAll},mail:{send:mailSend,answer:mailAnswer,set:mailSet},log:{add:logAdd,clear:logClear},timer:{set:tmrSet,del:tmrDel,next:tmrNext},tools:{add:toolAdd,del:toolDel},group:{add:grpAdd,set:grpSet,del:grpDel,cur:grpCur,link:grpLink,unlink:grpUnlink},widget:{add:widAdd,set:widSet,del:widDel,data:widData},
   dialog:{add:dlgAdd,open:dlgOpen,del:dlgDel,rename:dlgName,off:dlgOff,scn:dlgScn,rule:dlgRule,ck:dlgCk,put:dlgPut},
   agent:{add:agAdd,del:agDel,set:agSet,open:agOpen,memId},set:prefSet,mcp:mcpSet,scn:scnSet,advice:{add:advAdd,clear:advClear,read:advRead},
-  turn:chatTurn,msg:{add:msgAdd,del:msgDel,answered:msgAnswered,queue:msgQueue,take:msgTake,requeue:msgRequeue,map:msgMap,unqueue:msgUnqueue},
+  turn:chatTurn,chatPut,msg:{add:msgAdd,del:msgDel,answered:msgAnswered,queue:msgQueue,take:msgTake,requeue:msgRequeue,map:msgMap,unqueue:msgUnqueue},
   block:{add:blkAdd,set:blkSet,del:blkDel,start:blkStart},step:{set:stepSet},edge:{add:edgeAdd,set:edgeSet,del:edgeDel},renameVar:varRename,shift,scheme:schemeSet,
   tbl:{def:tblDef,create:tblCreate,del:tblDelete,rename:tblRename,addCol:tblAddCol,renCol:tblRenCol,delCol:tblDelCol,updCol:tblUpdCol,
     addRow:tblAddRow,updRow:tblUpdRow,delRow:tblDelRow,clear:tblClear,access:tblAccess,setCell:tblSetCell,blank:tblBlank,delAt:tblDelAt,desc:tblDesc,reset:tblReset}};
@@ -3463,16 +3482,19 @@ async function scnAuto(force){
   if(!State.scn||!Store.ready()||Persist.bgDead)return true;/* bgDead — фоновая часть удаляемого сохранения: не писать (решение 22) */if(SCN_BUSY)return false;
   const d=Schema.scenario(Store.data()),j=JSON.stringify(d);
   if(SCN_LAST===null&&!force){SCN_LAST=j;return true}
-  if(j===SCN_LAST&&!force)return true;
-  const st=ScnStore.list().find(x=>x.id===State.scn.id);if(st&&JSON.stringify(st.data)===j){SCN_LAST=j;return true}/* в списке то же — писать нечего */
+  if(j===SCN_LAST&&!force){UN_W=false;unsCheck();return true}
+  const st=ScnStore.list().find(x=>x.id===State.scn.id);if(st&&JSON.stringify(st.data)===j){SCN_LAST=j;UN_W=false;unsCheck();return true}/* в списке то же — писать нечего */
   if(st&&State.scn.time&&st.time!==State.scn.time){Bus.emit('scnmsg','Сохранение «'+State.scn.name+'» обновлено в хранилище. Ваши изменения не записаны: загрузите новую версию.');return false}
   SCN_BUSY=true;const it={id:State.scn.id,name:State.scn.name,time:new Date().toLocaleString('ru-RU'),data:d};
   let done;SCN_RUN=new Promise(r=>{done=r});
-  try{await ScnStore.save(it);SCN_LAST=j;Store.scn(Object.assign({},State.scn,{time:it.time}));Bus.emit('scnmsg','Изменения записаны в «'+it.name+'» · '+it.time);return true}
+  try{await ScnStore.save(it);SCN_LAST=j;Store.scn(Object.assign({},State.scn,{time:it.time}));Bus.emit('scnmsg','Изменения записаны в «'+it.name+'» · '+it.time);UN_W=false;unsCheck();return true}
   catch(e){Bus.emit('scnmsg','Не записано: '+((e&&(e.code||e.message))||'ошибка'));return false}finally{SCN_BUSY=false;SCN_RUN=null;done()}
 }
 /* изменения записываются в открытый сценарий, когда правки на время затихли */
-let SCN_T=0,SCN_RUN=null;/* SCN_RUN — идущая запись: её ждёт scnFlush */Bus.on('commit',()=>{clearTimeout(SCN_T);SCN_T=setTimeout(()=>scnAuto(false),1500)});
+let SCN_T=0,SCN_RUN=null;/* SCN_RUN — идущая запись: её ждёт scnFlush */Bus.on('commit',()=>{clearTimeout(SCN_T);SCN_T=setTimeout(()=>scnAuto(false),1500);if(State.scn&&!Persist.bg&&!Persist.srv){UN_W=true;UN_N=true;unsCheck()}});
+/* «Не сохранено» (запрос 48): есть правка, которая ещё не записана в сохранение этого браузера или (если есть подключённые помощники) не отдана им */
+let UNS=false,UN_W=false,UN_N=false;
+function unsCheck(){const v=!!(State.scn&&!Persist.bg&&!Persist.srv&&(UN_W||(UN_N&&Helper.list().some(h=>h.st&&h.st.paired))));if(v!==UNS){UNS=v;Bus.emit('savest',{un:v})}}
 /* «Сохранить»: то же название — записать сейчас; новое — новый сценарий, дальше изменения пишутся в него */
 async function scnSaveAs(name){
   if(State.scn&&name===State.scn.name){await scnAuto(true);return}
@@ -3531,9 +3553,9 @@ async function syncTick(){if(SY_BUSY||!Store.ready())return;SY_BUSY=true;
       for(const x of (j&&j.items)||[]){if(!x||!x.id)continue;if(x.id!==me){let d=null;try{d=JSON.parse(x.data)}catch(e){}if(d){const r=await Backup.sync.apply(d,fonHas);set+=r.set}}hv[x.id]=x.ts}}
     set=Store.ready()&&cfgPull();/* настройки — в копиях сохранений; дописана копия открытого — в ключи браузера */
     if(set&&!SY_SAID){SY_SAID=true;Bus.emit('ev','С другого устройства пришли настройки (нейросети, ключи, MCP-серверы): они начнут действовать, когда страницу откроют заново')}
-    const s=JSON.stringify(Backup.sync.snap(scnCommon(),fonHas));if(s===SY_LAST)return;const ts=Date.now();let ok=0;
+    const s=JSON.stringify(Backup.sync.snap(scnCommon(),fonHas));if(s===SY_LAST){UN_N=false;unsCheck();return}const ts=Date.now();let ok=0;
     for(const h of H){try{await Helper.call('/data/put',{id:me,ts,data:s},{dev:h.id});ok++}catch(e){}}
-    if(ok)SY_LAST=s}
+    if(ok){SY_LAST=s;Backup.sync.based();UN_N=false;unsCheck()}/* у помощников — эта версия: она общая (запрос 48) */}
   catch(e){}finally{SY_BUSY=false}}
 const soon=()=>{clearTimeout(SY_T);SY_T=setTimeout(syncTick,4000)};
 function syncStart(){Bus.on('helper',({paired})=>{if(paired)soon()});Bus.on('commit',soon);setInterval(syncTick,30000);soon()}
@@ -3757,6 +3779,8 @@ Bus.on('assistant',o=>{const m=Store.msg.add('chat',{role:'agent',from:String(o.
   const T=State.chat.turn;if(T&&!ACHAT)Store.turn(Object.assign({},T,{q:[...(T.q||[]),{from:m.from,text:m.text}]}));/* прерванный ход ждёт ответа: сообщение — и в его снимок, чтобы не пропало (фоновая часть, закрытие вкладки) */
   aPump()});
 function aPump(){if(!aActive()&&AQ.length&&!(State.chat.turn&&!ACHAT))asstChat(AQ.shift())}/* прерванный ход ждёт ответа пользователя — сообщения агентов ждут его конца (запрос 46, решение 5) */
+/* ход Ассистента отпускается молча (запрос 54): его взял помощник или нет связи с помощниками — снимок остаётся, ход продолжит тот, кто его взял */
+function aPark(){const r=ACHAT;if(!r)return false;r.lost=true;r.stop=true;r.ctl.abort();if(r.chatWait){const w=r.chatWait;r.chatWait=null;w(null)}if(r.tbp)Engine.tempBpClear();ACHAT=null;Bus.emit('astate');return true}
 function aStop(){AQ.length=0;const r=ACHAT;if(r&&!r.lost&&State.chat.turn)Store.turn(null);/* «Стоп» — ход окончен */if(r){r.stop=true;r.ctl.abort();if(r.chatWait){const w=r.chatWait;r.chatWait=null;w(null)}if(r.tbp)Engine.tempBpClear()}ACHAT=null;aSay('Ассистент остановлен.');Bus.emit('astate');Bus.emit('tstop')}
 /* «Схема агента»: даёт нейросети Ассистента только нужные данные */
 function aJsonObj(t){t=String(t||'').trim();let j=Util.jsonOr(t,null);if(j==null){const m=t.match(/\{[\s\S]*\}/);if(m)j=Util.jsonOr(m[0],null)}return j&&typeof j==='object'&&!Array.isArray(j)?j:null}
@@ -3927,6 +3951,7 @@ const CODE_MAP='Код — одна страница agents.html (HTML+CSS+JS). 
 async function asstChat(am,o){/* am — сообщение агента, на которое отвечает ассистент; нет — на последнее сообщение пользователя; o.resume — продолжение прерванного хода */
   if(!LLM.ready()){aSay('Нет нейросети: добавьте её в разделе «Нейросети».');return}
   if(!LLM.toolsOk()){aSay('Этой нейросети вызов инструментов не разрешён — Ассистент работать не может.');return}
+  {const T0=State.chat.turn;if(T0&&String(T0.by||'').startsWith('dev:')&&T0.by!==Backup.sync.id()&&Date.now()-(+T0.at||0)<15*60000&&!((T0.acts||[]).length&&T0.acts[T0.acts.length-1].st==='wait')){aSay('Я ещё продолжаю прошлый ход на помощнике (страницу тогда закрыли). Когда закончу, ответ появится здесь; новое сообщение пришлите после этого.');return}}/* ход ведёт помощник (запрос 54): второй ход здесь не начинается; помощник взял ход больше 15 минут назад и ход здесь не кончился — ход продолжается здесь */
   const prev=State.chat.turn;/* прерванный ход (страница закрылась посреди него) — продолжение новым вызовом с тем, что уже сделано */
   const acts0=prev?prev.acts.map(x=>Object.assign({},x,{old:true})):[],w=acts0[acts0.length-1],lastU=[...State.chat.msgs].reverse().find(m=>m.role==='user');let okA=false;
   if(w&&w.st==='wait'&&!am&&lastU){w.st='done';w.r=String(lastU.text||'').slice(0,1000);okA=/^\s*да(?![а-яё])/i.test(lastU.text||'')}/* ход ждал ответа пользователя — его сообщение и есть ответ */
@@ -3952,7 +3977,7 @@ function turnAct(run,a,upd){const T=run.turn;if(!T)return a;if(upd)Object.assign
 /* после открытия страницы (запрос 46, решение 5): ход, прерванный её закрытием, — продолжить; вопрос пользователю — ждёт его ответа;
    начатое неповторяемое — спросить пользователя, прежде чем продолжать */
 function turnResume(){const T=State.chat.turn;if(!T||ACHAT)return;
-  if(T.by&&T.by!==Backup.sync.id()){Store.turn(null);return}/* ход шёл в другом браузере (пришёл обменом) — его продолжает тот браузер, не этот (передача работы — этап 5) */
+  if(T.by&&T.by!==Backup.sync.id()){if(!Persist.srv&&!String(T.by).startsWith('dev:'))Store.turn(null);return}/* ход шёл в другом браузере — его продолжает тот браузер; ход взял помощник (dev:…) — его продолжает помощник, снимок остаётся (запрос 54) */
   AQ.length=0;/* пока снимок ждёт, каждое сообщение очереди уже есть в его q */(T.q||[]).forEach(x=>{if(x&&x.text)AQ.push({from:String(x.from||''),text:String(x.text)})});
   const last=T.acts[T.acts.length-1];
   if(last&&last.st==='wait')return;/* вопрос пользователю уже в переписке: его ответ продолжит ход */
@@ -4034,10 +4059,10 @@ function chatTools(acts){
   const fieldsSchema={type:'object',description:'Поля обработки. ai: name, val, skill (необязательно: скилл — адрес владелец/репозиторий/скилл; нейросеть выполняет задание по его SKILL.md), flds (необязательно: поля ответа — имена; нейросеть отвечает ими, каждое — своя переменная). calc: name, args. if_else: conditions[{left,op,right}], join (and — все условия, or — любое; по умолчанию and), if[{name,val}], elif[{conditions, join, set[{name,val}]}] (ветки между if и else: проверяются по порядку, стрелки подписываются «elif 1», «elif 2»…), else[{name,val}], finally[{name,val}]. read_table: table, col, op ('+StepKinds.OPS.join(', ')+'), val, outs[{name,val}] (val — колонка или *). write_table: name, act (пусто — записать строку: где col op val, нет такой — новая; upd — изменить строки; del — удалить строки), table, col, op, val, set[{col,val}] (кроме del), pcol (upd, del: и созданные из них по колонке родителя, по цепочке), only {col,op,val} (upd, del: только где), per (только без act); выход upd и del — номера строк через запятую. Оператор «в списке»: значение — несколько через запятую. mindmap: val (язык карты по строкам: «блок 5: Название» или «блок 5: Название | 40%», «описание 5: текст», «1 -> 5», «удалить 5,7», «очистить»), table (таблица для доли решения) — рисует карту решения над диалогом. send: to (имя агента или «Человек»), name, val (id отправки создаётся сам), br (необязательно: передача только на этой ветке блока — if, else или значение развилки), per (необязательно: {список} — по сообщению на каждый элемент, элемент в val — {элемент}, поле элемента-объекта — {элемент.поле}). write_table тоже принимает per: по строке на каждый элемент, на выходе — номера строк JSON-массивом. recv: src (id отправки; несколько через запятую — принять от любой) или chat:true (принять сообщение из чата, src тогда не нужен), name. list: op (parse|add|take|del), name, val (текст для parse или элемент для add/del), list (список, JSON-массив строк; обычно {переменная}), sep (разделитель для parse), del (true — «С удалением» для take), name2 (название остатка списка при del). search: name, val (запрос), srcN, custom (свои источники через запятую), pgN, model (dialog — по умолчанию: нейросети диалога по порядку). tool: name, tool (auto — автовыбор: нейросеть сама выбирает инструмент по заданию; иначе id инструмента из доступные_инструменты), val (задание для auto), flds (для auto, как у ai), targs ({параметр: значение} для выбранного инструмента), cat (категория устройства для инструментов pc:*, кроме действий в начатой сессии: pc — компьютер, phone — телефон, пусто — любая; шаг идёт на наименее загруженное подключённое устройство этой категории); dev (устройство из прежних версий: имя из списка «Серверы»; задайте cat — dev уберётся); сессия браузера начинается шагом pc:browser_start (название сессии — name этого шага, уникальное среди шагов открытия сценария; targs.session и targs.browser у него нет — открывается любой установленный браузер; каждое выполнение — новая сессия, её id идёт дальше по стрелкам и с сообщениями), действия берут targs.session — название шага открытия; сессии нет на пути — «Ошибка: сессия не начата»; pc:browser_open — переход по targs.url в начатой сессии; ошибка действия в сессии (окно закрыто, элемента нет) — в переменной шага: «Ошибка: …», блок идёт дальше; у pc:browser_click, type, wait, read — targs.element (элемент страницы — описание словами; нейросеть находит его сама), find (способы поиска: shot — снимок, color — цвет пикселей, css — селекторы; по умолчанию все), inp (ввод: os — система, настоящие курсор и клавиатура; cdp — через браузер; по умолчанию os; у browser_key тоже); сессия приложения начинается шагом pc:app_start (название сессии — name шага, как у браузера; targs.app — приложение: шаг идёт на устройство, где оно установлено), дальше pc:app_click, type, key, wait, read, shot, close с той же targs.session; у app_click, type, wait, read — targs.element (элемент окна — описание словами), find (shot — снимок, color — цвет пикселей, ui — элементы окна; по умолчанию все); ввод — настоящие курсор и клавиатура; tool read_file (targs.file), see_image (targs.file, targs.task), make_file (val — задание нейросети, ffmt — формат: txt, md, html, csv, json, svg, docx, xlsx, pdf, fname — имя файла; в переменной — строка «Скачать: file:…»)). timer: tm ({kind — once (через n), every (каждые n), daily (каждый день в at), weekly (по дням days в at); n; unit — min или h; at — ЧЧ:ММ; days — 1 = Пн … 7 = Вс}) — запускает свой блок по расписанию. assistant: name, val — сообщение ассистенту DMM (текст из переменных); блок ответа не ждёт. memory (память агента — карта): op (add — новый блок памяти с текстом val под блоком under, пусто — без родителя; set — заменить текст блока node на val; del — удалить блок node и его стрелки), under, node (id блока памяти или название — первая строка текста), val, name (переменная — id блока). В val/args/right/left переменные пишутся как {имя}.'};
   return [
     {name:'list_agents',description:'Список всех агентов с числом блоков и стрелок.',inputSchema:obj({}),execute:()=>State.order.map(k=>{const g=State.ag[k],G=State.own(k),L=State.groups.filter(x=>(x.link||[]).includes(k)).map(x=>x.name);return {агент:State.names[k],сценарий:G?G.name:'',подключён_к:L,блоков:g.nodes.length,стрелок:g.edges.length,открыт:k===AV().cur}})},
-    {name:'list_widgets',description:'Виджеты поля «Интерфейс»: id, сценарий, запрос, место и размер на поле.',inputSchema:obj({}),execute:()=>State.widgets.map(w=>({id:w.id,сценарий:(State.scnOf(w.grp)||{}).name||'',запрос:w.req,x:w.x,y:w.y,w:w.w,h:w.h}))},
-    {name:'update_widget',description:'Изменить виджет: change — что изменить в нём (виджет создаётся заново по запросу с изменением); x, y — место на поле, w, h — размер в пикселях.',inputSchema:obj({id:str,change:str,x:{type:'number'},y:{type:'number'},w:{type:'number'},h:{type:'number'}},['id']),
+    {name:'list_widgets',description:'Виджеты поля «Интерфейс»: id, сценарий, запрос, место и размер на поле.',inputSchema:obj({}),execute:()=>State.widgets.map(w=>({id:w.id,сценарий:(State.scnOf(w.grp)||{}).name||'',запрос:w.req,x:w.x,y:w.y,w:w.w,h:w.h,таблицы:w.data||[]}))},
+    {name:'update_widget',description:'Изменить виджет: change — что изменить в нём (виджет создаётся заново по запросу с изменением); x, y — место на поле, w, h — размер в пикселях; data — таблицы виджета (его данные): [{table, cols — колонки, can — read, add, set, del}], заменяет прежний список.',inputSchema:obj({id:str,change:str,x:{type:'number'},y:{type:'number'},w:{type:'number'},h:{type:'number'},data:{type:'array',items:{type:'object'}}},['id']),
       execute:i=>{const w=State.widgets.find(x=>x.id===i.id);if(!w)throw new Error('Нет виджета '+i.id);const o={};['x','y'].forEach(k=>{if(i[k]!=null)o[k]=Math.round(+i[k])});['w','h'].forEach(k=>{if(i[k]!=null)o[k]=Math.max(40,Math.round(+i[k]))});if(o.w||o.h)o.fix=true;
-        if(Object.keys(o).length)Store.widget.set(w.id,o);if(i.change)widgetChange(w.id,i.change);return 'Виджет изменён'+(i.change?': создаётся заново':'')}},
+        if(Object.keys(o).length)Store.widget.set(w.id,o);let dt='';if(Array.isArray(i.data))dt=Store.widget.data(w.id,i.data)+'. ';if(i.change)widgetChange(w.id,i.change);return dt+'Виджет изменён'+(i.change?': создаётся заново':'')}},
     {name:'delete_widget',description:'Удалить виджет с поля «Интерфейс».',inputSchema:obj({id:str},['id']),execute:i=>{if(!State.widgets.some(x=>x.id===i.id))throw new Error('Нет виджета '+i.id);Store.widget.del(i.id);return 'Виджет удалён'}},
     {name:'get_agent_scheme',description:'Прочитать блок-схему любого агента по имени: блоки с их входами и выходами. geo: true — ещё и расположение (только для правки расположения).',inputSchema:obj({agent:str,geo:{type:'boolean'}},['agent']),execute:i=>{const k=Object.keys(State.names).find(x=>State.names[x]===i.agent);if(!k)throw new Error('Нет агента '+i.agent);return Engine.chatScheme(k,!!i.geo)}},
     {name:'get_memory',description:'Память агента — карта на языке схем: блоки (название — текст блока, первая строка — его название) и стрелки к подчинённым блокам.',inputSchema:obj({agent:str}),
@@ -4144,10 +4169,15 @@ async function widgetMake(id){
     'В виджете доступны: dmm.send(текст) — сообщение агентам сценария виджета, вернётся Promise с массивом их ответов (строки); dmm.open() — открыть схему сценария; dmm.size(ширина, высота) — размер виджета на поле в пикселях; dmm.move(dx, dy) — сдвинуть виджет на поле; dmm.change(текст) — попросить Ассистента изменить этот виджет.\n'+
     'Кнопку открытия сценария на углу виджета рисует программа — свою такую кнопку не добавляй.\n'+
     'Виджет запускает сценарий «'+(g?g.name:'')+'». Агенты сценария:\n'+(ag||'(агентов пока нет)')+'\n'+
+    'Данные виджета — таблицы сохранения (своих переменных и хранилища у виджета нет). В виджете: dmm.rows(таблица) — Promise со строками (объекты колонка → значение, с колонкой «№»); dmm.add(таблица, {колонка: значение}); dmm.set(таблица, №, {колонка: значение}); dmm.del(таблица, №); dmm.on("rows", f) — f(таблица) вызывается, когда строки таблицы изменились (их записал агент или другой виджет): прочитай их снова и покажи.\n'+
+    'Какие таблицы нужны виджету — напиши первой строкой ответа, до блока кода: DMM-DATA [{"table":"имя","cols":["колонка"],"can":["read","add","set","del"]}] (can — что виджету можно: читать, добавлять, менять, удалять строки; нужна новая таблица — добавь "new":true, её создам с этими колонками). Не нужны — DMM-DATA [].\n'+
+    'Таблицы сохранения:\n'+(TablesModel.TABLES.map(T=>'• «'+T.name+'»: '+T.cols.join(', ')+(g&&State.scnAg(g).some(k=>(State.ag[k]||{}).access&&State.ag[k].access[T.name])?' (с ней работают агенты сценария)':'')).sort((a,b)=>(b.includes('агенты сценария')?1:0)-(a.includes('агенты сценария')?1:0)).join('\n')||'(таблиц нет)')+'\n'+(w.data&&w.data.length?'Сейчас виджету назначены: '+JSON.stringify(w.data)+'\n':'')+
     '\nЗапрос пользователя:\n'+w.req+(txt.length?'\n\nПриложенные файлы:\n'+txt.join('\n\n'):'')+(imgs.length?'\n\nПриложенные картинки — в этом сообщении.':'');
   try{const r=await LLM.withTO(null,sg=>LLM.call(p,Object.assign({},LLM.mopt(State.chat.model),{signal:sg},imgs.length?{images:imgs}:{})));
     const t=String(r.text||''),m=t.match(/```(?:html)?[^\n]*\n([\s\S]*?)(?:```|$)/i),html=(m?m[1]:t).trim();
     if(!html)throw new Error('нейросеть не прислала код');
+    const dm=t.match(/DMM-DATA\s*(\[[\s\S]*?\])\s*(?:\n|```)/);/* таблицы виджета (запрос 47): новые — создать, назначить */
+    if(dm){const L=Util.jsonOr(dm[1],null);if(Array.isArray(L)){L.forEach(x=>{if(x&&x.new&&x.table&&!State.tables[String(x.table)]&&Array.isArray(x.cols)&&x.cols.length)Store.tbl.create({name:String(x.table),cols:x.cols.map(String).filter(c=>c!=='№')})});Store.widget.data(id,L.filter(x=>x&&State.tables[String(x.table)]))}}
     Store.widget.set(id,{html});wSt(id,null)}
   catch(e){wSt(id,{err:'Виджет не создан: '+((e&&e.message)||e)})}
 }
@@ -4163,6 +4193,20 @@ async function widgetSend(id,text){const w=State.widgets.find(x=>x.id===id);if(!
     while(busy()||(await Engine.settled(),busy()))await Bus.next(['runstate'],60000);
     return out}
   finally{Bus.off('say',say)}}
+/* «Адаптировать под телефон» (запрос 50): нейросеть делает из виджета его вид для экрана телефона Android — тот же виджет (тот же вид, данные и действия) в размере виджета рабочего стола */
+async function widgetPhone(id){const w=State.widgets.find(x=>x.id===id);if(!w)throw new Error('Нет виджета');if(!w.html)throw new Error('Виджет ещё не создан');if(!LLM.ready())throw new Error('Нет доступа к нейросети: подключите её в разделе «Нейросети».');
+  const p='Адаптируй виджет под экран телефона Android: он будет стоять на рабочем столе как обычный виджет Android размером 4 × 2 клетки (около 320 × 160 точек; пользователь может растянуть его). Это тот же самый виджет: тот же вид, те же данные и те же действия — только уложи их в этот размер. Мелкие подписи — не меньше 12 точек. Ответь только кодом: один фрагмент HTML (разметка, <style>, <script>) в блоке ```html```, без пояснений. В виджете те же вызовы dmm, что в исходном.\nКод виджета:\n```html\n'+w.html+'\n```';
+  const r=await LLM.withTO(null,sg=>LLM.call(p,Object.assign({},LLM.mopt(State.chat.model),{signal:sg}))),t=String(r.text||''),m=t.match(/```(?:html)?[^\n]*\n([\s\S]*?)(?:```|$)/i),html=(m?m[1]:t).trim();
+  if(!html)throw new Error('нейросеть не прислала код');Store.widget.set(id,{phone:{html,w:320,h:160}});return 'Виджет адаптирован под телефон'}
+/* таблицы виджета (запрос 47, решение 2): только назначенные таблицы и колонки, только разрешённые действия; строка — по «№» */
+function wTab(id,table,act){const w=State.widgets.find(x=>x.id===id);if(!w)throw new Error('Нет виджета');const x=(w.data||[]).find(y=>y.table===String(table));
+  if(!x)throw new Error('Таблица «'+table+'» этому виджету не назначена');if(!x.can.includes(act))throw new Error('Виджету нельзя '+({read:'читать',add:'добавлять строки в',set:'менять строки в',del:'удалять строки из'}[act])+' таблицу «'+table+'»');
+  if(!State.tables[x.table])throw new Error('Нет таблицы «'+x.table+'»');return x}
+const wVals=(x,v)=>{const o={};Object.entries(v&&typeof v==='object'?v:{}).forEach(([c,val])=>{if(!x.cols.includes(c))throw new Error('Колонка «'+c+'» виджету не назначена');o[c]=val});return o};
+function widgetRows(id,table){const x=wTab(id,table,'read'),t=State.tables[x.table],cs=t.cols.includes('№')?['№'].concat(x.cols.filter(c=>c!=='№')):x.cols;return t.rows.map(r=>Object.fromEntries(cs.map(c=>[c,r[c]==null?'':r[c]])))}
+function widgetAdd(id,table,v){const x=wTab(id,table,'add');return Store.tbl.addRow({table:x.table,values:wVals(x,v)})}
+function widgetSet(id,table,row,v){const x=wTab(id,table,'set');return Store.tbl.updRow({table:x.table,row:String(row),values:wVals(x,v)})}
+function widgetDel(id,table,row){const x=wTab(id,table,'del');return Store.tbl.delRow({table:x.table,row:String(row)})}
 /* изменить виджет: к запросу — изменение, виджет создаётся заново */
 function widgetChange(id,text){const w=State.widgets.find(x=>x.id===id);if(!w)throw new Error('Нет виджета');text=String(text||'').trim();if(!text)throw new Error('Опишите изменение');
   Store.widget.set(id,{req:w.req+'\n\nИзменение: '+text});return widgetMake(id)}
@@ -4170,7 +4214,7 @@ function widgetChange(id,text){const w=State.widgets.find(x=>x.id===id);if(!w)th
 let BOOTED=false,LEFT='';Bus.on('scnstay',()=>{if(State.chat.turn&&!ACHAT)Store.turn(null);LEFT=''});/* загрузка не удалась — ход остановлен действием пользователя, не продолжается */
 Bus.on('scnopen',()=>{if(!BOOTED)return;const id=(State.scn&&State.scn.id)||'';
   if(LEFT&&id===LEFT&&State.chat.turn){Store.turn(null);LEFT='';return}/* то же сохранение загружено заново — ход остановлен этим действием, не продолжается */LEFT='';setTimeout(turnResume,0)});
-return {resume:()=>{BOOTED=true;turnResume()},tools:chatTools,active:aActive,chatIn:aChatIn,stop:aStop,check:aCheck,ctl:aCtl,widget:widgetMake,widgetSend,widgetChange,wstate:id=>WST[id]||null};
+return {resume:()=>{BOOTED=true;turnResume()},park:aPark,tools:chatTools,active:aActive,chatIn:aChatIn,stop:aStop,check:aCheck,ctl:aCtl,widget:widgetMake,widgetPhone,widgetSend,widgetChange,widgetRows,widgetAdd,widgetSet,widgetDel,wstate:id=>WST[id]||null};
 })();
 /* ---------- карта решения: строится только из событий запуска, ни таблицы, ни данные сценария она не читает ----------
    Работа — агент обрабатывает одно полученное сообщение (от пользователя или от другого агента). Вложенная работа — то, что агент
@@ -4297,32 +4341,85 @@ const bid=()=>{if(Persist.srv)return 'dev:'+((Persist.boot()||{}).dev||'');/* с
 const hs=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)+'.'+s.length};
 /* отметки сценариев: {id:{h — отпечаток данных, at — когда изменён}} или {del:1, at — когда удалён}; изменился здесь — отметка «сейчас» */
 function marks(){const A=Persist.json(AK,{})||{},L=ScnStore.list(),now=Date.now();let ch=false;
-  L.forEach(it=>{const h=hs(JSON.stringify(it.data)),a=A[it.id];if(!a||a.del||a.h!==h){A[it.id]={h,at:now};ch=true}});
+  L.forEach(it=>{const h=hs(JSON.stringify(it.data)),a=A[it.id];if(!a||a.del||a.h!==h){A[it.id]=Object.assign({h,at:now},a&&!a.del&&a.b?{b:a.b}:{});ch=true}});/* b — последняя общая версия с другими устройствами (запрос 48) */
   Object.keys(A).forEach(id=>{if(!A[id].del&&!L.some(x=>x.id===id)){A[id]={del:1,at:now};ch=true}});
   if(ch)Persist.setJson(AK,A);return A}
 function snap(user,sk){sk=sk||(()=>false);const A=marks(),ls={};Persist.keys().forEach(k=>{if(!SKIP(k)&&!(/^dmm-cfg-/.test(k)&&sk(k.slice(8))))ls[k]=/^dmm-cfg-/.test(k)?noH(Persist.get(k)):Persist.get(k)});
-  return {app:'DMM',v:Schema.V,scn:ScnStore.list().filter(it=>!sk(it.id)).map(it=>Object.assign({},it,{at:A[it.id].at})),/* фоновое — после его закрытия в фоне (решение 22) */del:Object.entries(A).filter(([,a])=>a.del).map(([id,a])=>({id,at:a.at})),
+  return {app:'DMM',v:Schema.V,scn:ScnStore.list().filter(it=>!sk(it.id)).map(it=>Object.assign({},it,{at:A[it.id].at,b:A[it.id].b||''})),/* b — версия, от которой сделана эта (запрос 48) *//* фоновое — после его закрытия в фоне (решение 22) */del:Object.entries(A).filter(([,a])=>a.del).map(([id,a])=>({id,at:a.at})),
     ls,user:Object.assign({},user,{v:Schema.V})}}
 /* снимок другого браузера — в свои данные; ответ — {set: сколько настроек добавлено (они читаются при открытии страницы), user: общее — его добавляет Scenario.merge} */
 const SK_SAID=new Set();/* о пропуске фонового сохранения — один раз */
 async function syncApply(d,sk){sk=sk||(()=>false);
-  if(!d||d.app!=='DMM'||+d.v>Schema.V)return {set:0,user:null};const A=marks();let set=0,n=0;
+  if(!d||d.app!=='DMM'||+d.v>Schema.V)return {set:0,user:null};if(State.scn&&(d.scn||[]).some(x=>x&&x.id===State.scn.id)&&CFH.flush)await CFH.flush().catch(()=>{});/* открытое — сначала записать: правки последних секунд не теряются (запрос 48) */const A=marks();let set=0,n=0;
   for(const r of Array.isArray(d.del)?d.del:[]){const a=A[r&&r.id];if(!r||!r.id||sk(r.id)||(a&&+r.at<=a.at))continue;
     if(ScnStore.list().some(x=>x.id===r.id)){await ScnStore.del(r.id);n++}A[r.id]={del:1,at:+r.at}}
   for(const it of Array.isArray(d.scn)?d.scn:[]){if(!it||!it.id||!it.data||+it.data.v>Schema.V)continue;if(sk(it.id)){if(!SK_SAID.has(it.id)){SK_SAID.add(it.id);Bus.emit('ev','Сохранение «'+String(it.name||it.id).slice(0,80)+'» работает в фоне — его версия с другого устройства не записана')}continue}const a=A[it.id];
     if(a&&(+it.at<=a.at||a.h===hs(JSON.stringify(it.data))))continue;
     const L=ScnStore.list(),own=L.find(y=>y.id===it.id);let name=own?own.name:String(it.name||'Сохранение');/* название здесь — своё: одинаковые названия в браузерах различаются «(2)» */
+    /* правки с двух устройств (запрос 48): своё изменено после последней общей версии (b) — не перезаписывать молча: окно, решает пользователь.
+       Там не меняли после общей версии — ничего не делать: новое здесь уйдёт туда. Открытое здесь не меняли — взять сразу, вместе с открытым */
+    if(own&&a&&!a.del){const nd=Schema.scenario(Schema.migrate(it.data)),ih=hs(JSON.stringify(nd)),ib=String(it.b||'');if(ih===a.h||(a.b&&ih===a.b))continue;/* та же или та, от которой сделана здешняя */
+      const open=State.scn&&State.scn.id===it.id,changed=!!a.b&&a.h!==a.b&&ib!==a.h;/* здесь меняли после общей версии, а там сделана не от здешней; общей ещё нет (старые отметки) — берётся новая, как раньше */
+      if(open&&!changed){await cfTake(it.id,nd,ih,+it.at);n++;continue}
+      if(changed&&cfDiff(cfMine(it.id),nd))continue;/* отличий, которые видно в окне, нет — та же версия */
+      if(changed){const CF=Persist.json(CK,{})||{};if(!(CF[it.id]&&CF[it.id].ih===ih)){CF[it.id]={id:it.id,name:own.name,ih,at:+it.at||Date.now(),time:String(it.time||''),theirs:nd};Persist.setJson(CK,CF);Bus.emit('conflict',{id:it.id})}continue}}
     if(!own)while(L.some(y=>y.name.toLowerCase()===name.toLowerCase()))name+=' (2)';
     const s={id:it.id,name,time:String(it.time||new Date().toLocaleString('ru-RU')),data:Schema.scenario(Schema.migrate(it.data))};
-    await ScnStore.save(s);A[it.id]={h:hs(JSON.stringify(s.data)),at:+it.at||Date.now()};n++}
+    await ScnStore.save(s);{const h=hs(JSON.stringify(s.data));A[it.id]={h,at:+it.at||Date.now(),b:h}}n++}
   Persist.setJson(AK,A);
   Object.entries(d.ls&&typeof d.ls==='object'?d.ls:{}).forEach(([k,v])=>{if(SKIP(k)||!/^(agents-|dmm-)/.test(k)||typeof v!=='string'||(/^dmm-cfg-/.test(k)&&sk(k.slice(8))))return;const own=Persist.get(k);
     if(own==null){if(Persist.set(k,v))set++;return}
     const a=Util.jsonOr(own,undefined),b=Util.jsonOr(v,undefined);if(a===undefined||b===undefined)return;
     const m=bkMerge(a,b),t=JSON.stringify(m);if(t!==JSON.stringify(a)&&Persist.set(k,t))set++});
   if(n)Bus.emit('scn',{});return {set,user:null}}/* общее — в данных сохранений */
-return {make:bkMake,head:bkHead,open:bkOpen,apply:bkApply,merge:bkMerge,sync:{snap,apply:syncApply,id:bid}};
+/* ---------- правки с двух устройств (запрос 48): окно — два варианта по разделам, различия, запросы, по которым они сделаны; выбор в каждом разделе ---------- */
+const CK='dmm-conflicts';
+/* отданная помощникам версия — общая: последняя общая версия всех сохранений снимка (после /data/put) */
+function syncBased(){}/* общая версия — только та, что пришла с другого устройства или собрана в окне (запрос 48): отданная помощникам ещё не общая */
+/* открытое сохранение — через верхний слой (cfHook): данные, запись и замена открытого (Store, Engine, Scenario) */
+let CFH={};const cfHook=o=>{CFH=o||{}};
+const cfMine=id=>State.scn&&State.scn.id===id&&CFH.data?Schema.scenario(CFH.data()):((ScnStore.list().find(x=>x.id===id)||{}).data||null);
+const cfTxt=v=>String(v==null?'':typeof v==='string'?v:JSON.stringify(v)).replace(/\s+/g,' ').trim();
+/* раздел → строки текста: агенты (схема по блокам), таблицы (колонки и строки), виджеты, сценарии, переписка, диалоги, остальное */
+function cfParts(d){const P={},ag=d.agents||{},nm={};(d.agentList||[]).forEach(x=>{nm[x.key]=x.name});
+  const vr=v=>'вариант '+hs(JSON.stringify(v==null?null:v)),wo=(o,ks)=>{const r=Object.assign({},o);ks.forEach(k=>delete r[k]);return r};/* всё остальное — отпечатком: любое отличие видно строкой */
+  Object.keys(ag).forEach(k=>{const g=ag[k]||{};P['agent:'+k]={t:'Агент «'+(nm[k]||k)+'»',L:['Название: '+(nm[k]||k),'Назначение: '+cfTxt(g.purpose||'—')].concat((g.nodes||[]).map(n=>'Блок «'+String(n.text||n.id).split('\n')[0].slice(0,60)+'»: '+((n.steps||[]).map(q=>q.kind+(q.name?' «'+q.name+'»':'')).join(', ')||'без шагов')+' · '+vr(n)),(g.edges||[]).map(e=>'Стрелка '+e.from+' → '+e.to+' · '+vr(e)),['Остальное агента: '+vr(wo(g,['purpose','nodes','edges']))+' · в списке: '+vr((d.agentList||[]).find(x=>x.key===k)||null)])}});
+  Object.keys(d.tables||{}).forEach(t=>{const T=d.tables[t]||{};P['table:'+t]={t:'Таблица «'+t+'»',L:['Колонки: '+(T.cols||[]).join(', '),'Типы и описания колонок: '+vr(wo(T,['cols','rows']))].concat((T.rows||[]).slice(0,200).map(r=>(T.cols||[]).map(c=>c+': '+cfTxt(r[c])).join(' · ')))}});
+  (d.widgets||[]).forEach(w=>{P['widget:'+w.id]={t:'Виджет «'+String(w.req||w.id).split('\n')[0].slice(0,60)+'»',L:['Запрос: '+cfTxt(w.req),'Таблицы: '+cfTxt(w.data||[]),'Место и размер: '+[w.x,w.y,w.w,w.h].join(', '),'Код: '+String(w.html||'').length+' символов, вариант '+hs(String(w.html||'')),'Остальное: '+vr(wo(w,['req','data','x','y','w','h','html']))]}});
+  P.groups={t:'Сценарии',L:(d.groups||[]).map(g=>'Сценарий «'+g.name+'»: '+cfTxt(g.agents||g.ag||''))};
+  P.chat={t:'Переписка с Ассистентом',L:((d.chat||{}).msgs||[]).map(m=>(m.role==='user'?'Вы: ':m.role==='agent'?'Агент: ':'Ассистент: ')+cfTxt(m.text).slice(0,300)).concat(['Режим, нейросети и ход: '+vr(wo(d.chat||{},['msgs']))])};
+  P.dialogs={t:'Диалоги',L:(d.dialogs||[]).flatMap(D=>['Диалог «'+D.name+'»: сообщений '+(D.msgs||[]).length].concat((D.msgs||[]).slice(-10).map(m=>'  '+(m.role==='user'?'Вы: ':'')+cfTxt(m.text).slice(0,200)),['  Всё о диалоге: '+vr(D)]))};
+  const RK=['assistant','advice','mcp','rchat','timers','tools','logs'],DONE=['agents','agentList','tables','widgets','groups','chat','dialogs','scn','v'].concat(RK);
+  P.rest={t:'Настройки, таймеры, инструменты, журнал и прочее',L:RK.map(k=>k+': '+vr(d[k])).concat(Object.keys(d).filter(k=>!DONE.includes(k)).sort().map(k=>k+': '+vr(d[k])),['Список агентов: '+vr(d.agentList||[])])};return P}
+/* разделы, которыми отличаются два варианта; нет ни одного — варианты для пользователя одинаковы */
+function cfSecs(mine,theirs){const A=cfParts(mine),B=cfParts(theirs);return [...new Set(Object.keys(A).concat(Object.keys(B)))].filter(k=>JSON.stringify((A[k]||{}).L||null)!==JSON.stringify((B[k]||{}).L||null)).map(k=>({k,t:(A[k]||B[k]).t,a:(A[k]||{}).L||[],b:(B[k]||{}).L||[]}))}
+const cfDiff=(m,t)=>!!m&&!cfSecs(m,t).length;
+/* запросы, по которым сделан вариант: сообщения пользователя Ассистенту и в диалоги, которых нет в другом варианте */
+const cfAsks=d=>[].concat(((d.chat||{}).msgs||[]).filter(m=>m.role==='user').map(m=>'Ассистенту: '+cfTxt(m.text).slice(0,300)),(d.dialogs||[]).flatMap(D=>(D.msgs||[]).filter(m=>m.role==='user').map(m=>'В диалог «'+D.name+'»: '+cfTxt(m.text).slice(0,300))));
+function cfList(){const CF=Persist.json(CK,{})||{};let gone=false;const out=Object.values(CF).map(c=>{const mine=cfMine(c.id);if(!mine)return null;if(cfDiff(mine,c.theirs)){delete CF[c.id];gone=true;return null}/* уже одинаковые — расхождения нет */const A=cfParts(mine),B=cfParts(c.theirs),am=cfAsks(mine),at=cfAsks(c.theirs);
+  const secs=[...new Set(Object.keys(A).concat(Object.keys(B)))].filter(k=>JSON.stringify((A[k]||{}).L||null)!==JSON.stringify((B[k]||{}).L||null)).map(k=>{const a=(A[k]||{}).L||[],b=(B[k]||{}).L||[],sa=new Set(a),sb=new Set(b);
+    return {k,t:(A[k]||B[k]).t,mine:a.length?a.map(x=>({x,d:!sb.has(x)})):[{x:'(нет)',d:true}],theirs:b.length?b.map(x=>({x,d:!sa.has(x)})):[{x:'(нет)',d:true}]}});
+  return {id:c.id,name:c.name,time:c.time,secs,askMine:am.filter(x=>!at.includes(x)).slice(-10),askTheirs:at.filter(x=>!am.includes(x)).slice(-10)}}).filter(Boolean);if(gone)Persist.setJson(CK,CF);return out}
+/* решение пользователя: picks — раздел → 'theirs' (взять с другого устройства), остальное остаётся здесь */
+function cfMerge(mine,theirs,picks){const m=JSON.parse(JSON.stringify(mine)),t=theirs;
+  Object.entries(picks||{}).forEach(([k,v])=>{if(v!=='theirs')return;const i=k.indexOf(':'),kind=i>0?k.slice(0,i):k,id=i>0?k.slice(i+1):'';
+    if(kind==='agent'){m.agents=m.agents||{};if(t.agents&&t.agents[id]){m.agents[id]=JSON.parse(JSON.stringify(t.agents[id]));const e=(t.agentList||[]).find(x=>x.key===id);m.agentList=(m.agentList||[]).filter(x=>x.key!==id).concat(e?[e]:[])}else{delete m.agents[id];m.agentList=(m.agentList||[]).filter(x=>x.key!==id)}}
+    else if(kind==='table'){m.tables=m.tables||{};if(t.tables&&t.tables[id])m.tables[id]=JSON.parse(JSON.stringify(t.tables[id]));else delete m.tables[id]}
+    else if(kind==='widget'){const w=(t.widgets||[]).find(x=>x.id===id);m.widgets=(m.widgets||[]).filter(x=>x.id!==id).concat(w?[JSON.parse(JSON.stringify(w))]:[])}
+    else if(k==='rest'){const DONE=['agents','agentList','tables','widgets','groups','chat','dialogs','scn','v'];[...new Set(Object.keys(t).concat(Object.keys(m)))].filter(x=>!DONE.includes(x)).forEach(x=>{if(x in t)m[x]=JSON.parse(JSON.stringify(t[x]));else delete m[x]})}
+    else m[k]=JSON.parse(JSON.stringify(t[k]==null?null:t[k]))});return m}
+async function cfPut(id,data,h,at){
+  if(State.scn&&State.scn.id===id&&CFH.put)await CFH.put(data);
+  else{const own=ScnStore.list().find(x=>x.id===id);if(own)await ScnStore.save(Object.assign({},own,{data}))}
+  const A=Persist.json(AK,{})||{},nh=hs(JSON.stringify(cfMine(id)||data));A[id]={h:nh,at:Math.max(Date.now(),(+at||0)+1),b:h};Persist.setJson(AK,A);Bus.emit('scn',{})}
+const cfTake=(id,nd,ih,at)=>cfPut(id,nd,ih,at);
+async function cfResolve(id,picks){const CF=Persist.json(CK,{})||{},c=CF[id];if(!c)throw new Error('Этого расхождения уже нет');const mine=cfMine(id);if(!mine)throw new Error('Сохранения здесь нет');
+  await cfPut(id,cfMerge(mine,c.theirs,picks),c.ih,c.at);delete CF[id];Persist.setJson(CK,CF);Bus.emit('conflict',{id,done:true});return 'Готово'}
+return {make:bkMake,head:bkHead,open:bkOpen,apply:bkApply,merge:bkMerge,sync:{snap,apply:syncApply,id:bid,based:syncBased},conflicts:cfList,resolve:cfResolve,cfHook};
 })();
+
+/* окно правок с двух устройств (запрос 48): Backup меняет открытое сохранение только через этот слой */
+Backup.cfHook({data:()=>Store.data(),flush:()=>Scenario.flush(),put:async data=>{Engine.park();Store.load(Object.assign({},data,{scn:State.scn}));await Scenario.flush().catch(()=>{});await Engine.revive()}});
 
 /* ---------- запуск раздела движка (запрос 46, решение 1): состояние из хранилища (data — своё, например у фоновой части), нейросети,
    ход Ассистента, прерванный закрытием (решение 5). loaded — что место запуска делает сразу после загрузки, до ожидания нейросети ---------- */
@@ -4332,7 +4429,7 @@ async function engineStart(o){o=o||{};
   Store.load(o.data?await o.data():await Persist.load());
   if(o.loaded)try{o.loaded()}catch(e){Bus.emit('ev','Возможности claude.ai недоступны: '+((e&&e.message)||e))}
   await LLM.wait();
-  if(!Persist.bg&&!Persist.srv)AssistantApp.resume()}
+  if(Persist.srv||(!Persist.bg&&!o.late))AssistantApp.resume()}/* вкладка (late) — после сверки с помощниками: ход мог продолжить и закончить помощник (запрос 54) *//* и на помощнике (Persist.srv): ход Ассистента, который взял этот помощник, продолжается (запрос 54) */
 /* ---------- EPort (движок): порт движка для окон (запрос 46, решение 2). Окна говорят с движком только через него:
    команда — имя «Модуль.функция», аргументы и вид окна (открытый агент, диалог, сценарий, геометрия открытой схемы); ответ — обещание.
    Для показа — копия: части данных (агенты, диалоги, таблицы…), ход работы (run) и устройство (sys); после команды и после событий движка
@@ -4438,6 +4535,9 @@ function srvSay(fon,x){x=x||{};const asks={};State.dialogs.forEach(D=>{const L=E
 let SP=false;
 async function srvPoll(){if(BG_END||SP)return;SP=true;try{const j=await Persist.srvPost('/cmd');for(const c of j.cmd||[]){if(BG_END)break;await srvDo(c)}}catch(e){}finally{SP=false}}
 async function srvDo(c){const d=c.d&&State.dialog(c.d)?c.d:'';
+  if(c.c==='tpark'){AssistantApp.park();return}/* ход Ассистента вкладка взяла позже — здесь он отпускается (запрос 54) */
+  if(c.c==='turn'){const b=await Persist.srvPost('/boot',{}).catch(()=>null),ch=b&&b.data&&b.data.chat;/* ход Ассистента перевели сюда (закрыли вкладку) — переписка и снимок хода из копии, ход продолжается (запрос 54) */
+    if(ch&&ch.turn&&ch.turn.by===Backup.sync.id()&&!AssistantApp.active()){Store.chatPut(ch);AssistantApp.resume()}return}
   if(c.c==='revive'&&c.d){const b=await Persist.srvPost('/boot',{d:c.d}).catch(()=>null),D2=b&&b.data&&(b.data.dialogs||[]).find(x=>x&&x.id===c.d);/* работу ещё одного диалога (и нового, которого здесь не было) перевели сюда */
     if(D2&&D2.ck&&!Engine.runsAll(c.d).some(r=>r.state!=='idle')){Store.dialog.put(c.d,D2);await Engine.revive()}return}
   if(c.d&&!d)return;/* диалога здесь нет — нечего отпускать и не к чему передавать */
@@ -4470,7 +4570,8 @@ async function bgStart(ok){
   BG_GO=Engine.revive();const n=await BG_GO;if(n<0){say('fail',{why:'её ведёт другая вкладка',lock:true});return}
   const me0=Backup.sync.id();if(!n&&State.dialogs.some(D=>D.ck&&D.ck.by===me0)){const L=State.logs[State.logs.length-1];say('fail',{why:'работа не продолжена'+(L&&L.what?': '+String(L.what).slice(0,160):'')});return}
   say('ready');if(Persist.srv){setInterval(srvPoll,2000);let nb=0;setInterval(()=>{if(BG_END)return;Persist.srvPost('/beat').then(()=>{nb=0},()=>{if(++nb>=3){BG_END=true;Engine.park()}})},5000)}/* помощника нет 15 с — работа отпускается: её продолжит другое устройство *//* страница-сервер: команды и «на связи» (решение 23) */
-  const me=Backup.sync.id(),tick=()=>{if(BG_END)return;if(!Engine.busy()&&!State.dialogs.some(D=>D.ck&&D.ck.by===me)){bgEnd();return}/* снимок другого браузера здесь не продолжается */
+  const me=Backup.sync.id(),t0=Date.now(),turnW=()=>{const T=State.chat.turn,l=T&&(T.acts||[])[T.acts.length-1];return !!(T&&T.by===me&&!(l&&l.st==='wait')&&(AssistantApp.active()||Date.now()-t0<60000))},/* ход Ассистента этого устройства — тоже работа (запрос 54): ждёт ответа пользователя или за минуту не начался — не держит */
+    tick=()=>{if(BG_END)return;if(!Engine.busy()&&!turnW()&&!State.dialogs.some(D=>D.ck&&D.ck.by===me)){bgEnd();return}/* снимок другого браузера здесь не продолжается */
     const w=Engine.waitText(),wk=Persist.srv?w+'|'+JSON.stringify(State.dialogs.map(D=>Engine.asked(D.id))):w;if(wk!==BG_W){BG_W=wk;say('wait',{text:w})}};
   setInterval(tick,1000);tick()}
 return {data:bgData,start:bgStart,cmd:bgCmd,fail:why=>say('fail',{why})};

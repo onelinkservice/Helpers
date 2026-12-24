@@ -42,10 +42,11 @@ const argv = process.argv.slice(2);
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 28;
+const VERSION = 29;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 29, date: '2026-12-24', items: ['Обновления проверяются только по кнопке «Проверить обновление» вверху окна: помощник, движок DMM и приложение DMM Helper (сборки 8 и новее) — без проверок по времени.', 'Строка о работе без открытой страницы DMM — только когда помощник правда не сможет её продолжить, с причиной и тем, что нажать.', 'Работу агентов и начатый ход Ассистента помощник продолжает, когда страницу DMM закрыли, как бы её ни открыли: по ссылке, артефактом в Claude или файлом.', 'Снимки виджетов для «Виджета DMM» на экране телефона (DMM Helper сборки 8).']},
   {v: 28, date: '2026-12-24', items: ['Вверху окна помощника — версия помощника и сборка приложения DMM Helper.', 'Помощник проверяет свою новую версию раз в минуту, а не раз в 6 часов (файл скачивается, только если он изменился); новую сборку DMM Helper — тоже раз в минуту и пишет о ней в окне.', 'Кнопка «Проверить обновление»: проверяет сразу; новая версия есть — помощник обновляется сразу или пишет, какую работу ждёт; на телефоне заодно проверяется новая сборка DMM Helper.']},
   {v: 27, date: '2026-12-24', items: ['Работу сохранений без открытой вкладки помощник ведёт движком DMM из Helpers — отдельной программой, без браузера; на телефоне тоже.', 'Движку закрыты адреса этого устройства, частные и служебные адреса сетей (в том числе домашней), кроме адресов ваших нейросетей и MCP-серверов.', 'Браузер для агентов на телефоне снова ставится: репозиторий Termux сменил вид списка пакетов («в InRelease нет …Packages.xz»).', 'Кнопка «Поставить сейчас» в разделе «Браузер для агентов» — не ждать следующей попытки через 30 минут.', 'Вместо «Страница по таймеру сама не откроется» — понятная строка: таймеры при закрытой странице срабатывают, когда работа сохранения идёт на этом помощнике («Где идёт работа»); тогда строки нет.']},
   {v: 26, date: '2026-12-22', items: ['Разделы окна помощника сворачиваются (на телефоне свёрнуты, «Нейросети» открыты, пока вход не сделан).', 'Раздел «Разрешения»: что помощнику можно делать по просьбе агентов — переключатель «Можно / Нельзя» у каждой возможности; на телефоне с DMM Helper сборки 6 — камера, микрофон, местоположение, датчики, Bluetooth, Wi‑Fi, контакты, календарь, СМС, звонки и другие, с разрешением Android по кнопке.', 'Команды, свои инструменты и нейросети больше не получают ключ службы DMM Helper; окно помощника в DMM Helper открывается только в самом приложении.']},
@@ -69,7 +70,6 @@ if (!ORIGINS.length) { console.error('Укажите сайт: node agents-helpe
 // Процесс-обёртка запускает помощника отдельным процессом — свою версию или скачанную, если она новее; помощник, скачав новую, ждёт, пока нет работы,
 // и выходит с кодом 75 — обёртка запускает новую. Те же параметры, порты, ключ сети и настройки: файл ~/.agents-helper.json общий.
 const UPD_URL = process.env.DMM_UPDATE_URL || 'https://raw.githubusercontent.com/onelinkservice/Helpers/main/agents-helper.mjs'; // файл в корне репозитория (ответ 19.12.2026: «давай сразу в репозиторий… удаляй старые версии, публикуй новые»), не выпуск
-const UPD_EVERY = +process.env.DMM_UPDATE_EVERY || 60000; // проверка новой версии помощника и сборки DMM Helper — раз в минуту (запрос 53, слова пользователя «каждую минуту»)
 const NOUPD = argv.includes('--no-update'), UPD_F = path.join(os.homedir(), '.agents-helper-update.mjs'), UPD_CODE = 75;
 const verOf = t => { const m = /^const VERSION = (\d+);/m.exec(String(t || '')); return m ? +m[1] : 0; };
 const updVer = async () => { try { return verOf(await fs.readFile(UPD_F, 'utf8')); } catch (e) { return 0; } };
@@ -152,7 +152,7 @@ const PAGE = (d, lim) => `<!doctype html><html lang="ru"><head><meta charset="ut
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:24px 16px}main{max-width:720px;margin:0 auto;overflow-wrap:anywhere}h1{font-size:20px;margin:0 0 4px}
 .c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:8px;font-size:13px}
 button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}details.c>summary{cursor:pointer;list-style:none}details.c>summary::-webkit-details-marker{display:none}details.c>summary::before{content:'▸ ';opacity:.6}details.c[open]>summary::before{content:'▾ '}details.c[open]>summary{margin-bottom:6px}.pr{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.pr .t input{width:auto}</style></head>
-<body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m" id="ver">Помощник: версия ${VERSION}${DMMAPP ? ' · приложение DMM Helper: сборка ' + APKV : ''} <button id="upn" onclick="this.disabled=true;document.getElementById('ups').textContent='Проверяю…';post('/updnow',{}).then(r=>{document.getElementById('ups').textContent=(r.st||r.error||'')+' Проверено в '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'.'+(r.apk?' Есть новая сборка DMM Helper '+r.apk+': приложение скачает её само (при запуске и раз в 6 часов; сразу — «Остановить» и «Запустить» внизу окна) и предложит поставить.':'')}).catch(()=>{document.getElementById('ups').textContent='Помощник перезапускается — окно откроется заново.'}).finally(()=>{this.disabled=false})">Проверить обновление</button> <span id="ups"></span></div><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
+<body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m" id="ver">Помощник: версия ${VERSION}${DMMAPP ? ' · приложение DMM Helper: сборка ' + APKV : ''} <button id="upn" onclick="this.disabled=true;document.getElementById('ups').textContent='Проверяю…';post('/updnow',{}).then(r=>{document.getElementById('ups').textContent=(r.st||r.error||'')+' Проверено в '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'.'}).catch(()=>{document.getElementById('ups').textContent='Помощник перезапускается — окно откроется заново.'}).finally(()=>{this.disabled=false})">Проверить обновление</button> <span id="ups"></span></div><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
 <div id="up"></div><div id="nh"></div><div id="l"></div>
 <details class="c" data-s="ai"><summary><b>Нейросети</b></summary><div class="m">По подписке — программа, в которую вы вошли на этом устройстве; по ключу API — запросы шлёт сам помощник, каждый оплачивается у сервиса. Ключи хранятся только на этом устройстве.</div><div id="ai"></div>
 <div class="f"><b>Другой сервис</b><input id="xn" placeholder="Название, например OpenRouter"><input id="xu" placeholder="Адрес API, например https://openrouter.ai/api/v1"><select id="xf"><option value="openai">Формат API как у OpenAI</option><option value="anthropic">Формат API как у Claude</option></select><input id="xk" type="password" autocomplete="off" placeholder="Ключ API"><button id="xa" class="y">Добавить</button><span class="m" id="xe"></span></div></details>
@@ -406,17 +406,19 @@ async function limits() {
   return L;
 }
 const DEVP = device(), LIMP = limits();
-// ограничения сейчас: таймер при закрытой странице — помощник открывает страницу (на телефоне и без экрана не может). Таймеры сохранения идут без страницы,
-// только когда работа этого сохранения идёт на этом помощнике (в движке DMM или в странице-сервере) — тогда строки нет
-const limNow = async () => { const L = (await LIMP).slice(), gui = process.platform !== 'android' && (WIN || MAC || !!process.env.DISPLAY || !!process.env.WAYLAND_DISPLAY);
-  if (!gui && !SRV_P.size) L.push('Таймеры DMM, пока страница закрыта, здесь сработают, только если работа сохранения идёт на этом помощнике (в настройках диалога — «Где идёт работа»): сам открыть страницу помощник не может.'); return L; };
+// ограничения сейчас (запрос 54): строка про работу без страницы — только при настоящей причине, по которой этот помощник не продолжит работу агентов,
+// когда страницу DMM закрыли: нет движка DMM (и браузера для страницы-сервера) или движок отключён после сбоев. Всё в порядке — строки нет
+const limNow = async () => { const L = (await LIMP).slice();
+  if (ENG && ENG_OFF === ENG.sha256 && !(await srvCan())) L.push('Работа агентов, когда страница DMM закрыта, здесь не продолжится: движок DMM на этом устройстве трижды подряд не запустился, и помощник его отключил. Нажмите «Проверить обновление» вверху окна: придёт исправленный движок — помощник снова будет продолжать работу.');
+  else if (!(await srvCan())) L.push('Работа агентов, когда страница DMM закрыта, здесь пока не продолжится: движок DMM ещё не скачался. Нужен интернет; нажмите «Проверить обновление» вверху окна.');
+  return L; };
 
 // ---------- доступ из интернета: Cloudflare Tunnel (cloudflared) — Windows, macOS, Linux, Android (Termux); без аккаунта, белого IP и лимита трафика.
 // cloudflared помощник ставит сам. Адрес https://….trycloudflare.com меняется при каждом запуске туннеля.
 const CFD_URL = process.env.CFD_URL || 'https://github.com/cloudflare/cloudflared/releases/latest/download/';
 const NET = {st: 'wait', msg: 'Включаю доступ из интернета…', url: '', host: '', reg: false, chk: '', err: '', rel: '', ochk: ''};
 const setNet = (st, msg) => { if (NET.st === st && NET.msg === msg) return; Object.assign(NET, {st, msg});
-  if (st !== 'ok') { NET.url = ''; NET.host = ''; NET.reg = false; NET.chk = ''; } else setTimeout(() => { relayTell().catch(() => {}); }, 3000).unref(); console.log(st === 'ok' ? '\nАдрес для страницы: ' + NET.url + '\nКоннектор claude.ai: ' + NET.url + '/connector/' + cfg.mcpKey + '\n' : 'Интернет: ' + msg); };
+  if (st !== 'ok') { NET.url = ''; NET.host = ''; NET.reg = false; NET.chk = ''; } else { setTimeout(() => { relayTell().catch(() => {}); }, 3000).unref(); setTimeout(() => { wdgLink().catch(() => {}); }, 4000).unref(); } console.log(st === 'ok' ? '\nАдрес для страницы: ' + NET.url + '\nКоннектор claude.ai: ' + NET.url + '/connector/' + cfg.mcpKey + '\n' : 'Интернет: ' + msg); };
 const TERMUX = process.platform === 'android' || /com\.termux/.test(process.env.PREFIX || '');
 const CFD_OWN = path.join(os.homedir(), '.agents-helper', WIN ? 'cloudflared.exe' : 'cloudflared');
 const CFD = [process.env.CLOUDFLARED, 'cloudflared', CFD_OWN].filter(Boolean).concat(WIN ? [path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'cloudflared', 'cloudflared.exe')] : []);
@@ -797,9 +799,10 @@ async function aiInst(k, say) {
 // раз в час смотрит: прошли сутки с прошлого обновления (время — в настройках, переживает перезапуск) и нет работы, входа и установки
 // пока идёт самообновление (AUPD), вход и обновление по кнопке получают «подождите», а запросы к своей программе ждут его конца
 let AUPD = null; const aiBusy = () => !!AUPD || Object.values(LOGIN).some(L => L.st === 'install' || L.st === 'wait');
-if (!DMMAPP && !TERMUX) setInterval(async () => { if (Date.now() - (cfg.aiUpd || 0) < 24 * 3600000 || aiBusy() || INFL || JOBS.size || AIJ.size) return;
-  const ks = []; for (const k of Object.keys(AIS)) if (await exists(path.join(AIDIR, 'node_modules', AIPKG[k]))) ks.push(k); if (!ks.length || aiBusy()) return;
-  cfg.aiUpd = Date.now(); await saveCfg(); AUPD = (async () => { for (const k of ks) await aiInstall(k, () => {}).catch(() => {}); })().finally(() => { AUPD = null; }); }, 3600000).unref();
+// программы нейросетей обновляются только по «Проверить обновление» (запрос 54, решение 4): без проверок по времени; ответ — что вышло, словами
+async function aiUpdNow() { if (DMMAPP || TERMUX) return ''; if (aiBusy() || INFL || JOBS.size || AIJ.size) return 'Программы нейросетей сейчас заняты — обновлю по следующему нажатию.';
+  const ks = []; for (const k of Object.keys(AIS)) if (await exists(path.join(AIDIR, 'node_modules', AIPKG[k]))) ks.push(k); if (!ks.length || aiBusy()) return '';
+  cfg.aiUpd = Date.now(); await saveCfg(); AUPD = (async () => { for (const k of ks) await aiInstall(k, () => {}).catch(() => {}); })().finally(() => { AUPD = null; }); return 'Программы нейросетей обновляются.'; }
 // прокси для программ на musl в DMM Helper (у них нет /etc/resolv.conf): только CONNECT на 443 и только с ключом этого запуска
 const PXK = crypto.randomBytes(16).toString('hex'); let PXP = 0;
 function aiProxy() {
@@ -2606,7 +2609,10 @@ async function win(req, res, u, origin) {
   // «Поставить сейчас» в окне: установка браузера для агентов сразу, не дожидаясь следующей попытки через 30 минут (только DMM Helper — Chromium Termux)
   if (u.pathname === '/updnow' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); // «Проверить обновление» (запрос 53)
     if (NOUPD || process.env.DMM_WORKER !== '1') return send(res, 200, {st: 'Обновление этого помощника выключено (запущен без самообновления).'});
-    await updCheck(true); if (DMMAPP) await apkCheck(); return send(res, 200, {st: UPD_ST, apk: APKN && APKN.vc > APKV ? APKN.vc : 0}); }
+    const e0 = ENG && ENG.sha256; const [, , ai] = await Promise.all([updCheck(true), engDl().catch(() => {}), aiUpdNow().catch(() => '')]); const eng = !ENG ? 'Движка DMM пока нет: не скачался.' : ENG.sha256 !== e0 ? 'Скачан новый движок DMM.' : '';
+    let apk = ''; if (DMMAPP) { if (APKV >= 8) { try { const L = await axOpen(); try { apk = await L.cmd('upd'); } finally { L.end(); } } catch (e) { apk = 'не удалось проверить новую сборку DMM Helper: ' + e.message; } }
+      else { await apkCheck(); apk = APKN && APKN.vc > APKV ? 'есть новая сборка DMM Helper ' + APKN.vc + ': приложение предложит её поставить, когда в следующий раз запустится (или «Остановить» и «Запустить» внизу окна)' : 'новой сборки DMM Helper нет'; } }
+    return send(res, 200, {st: [UPD_ST, eng, ai, apk ? apk[0].toUpperCase() + apk.slice(1) + '.' : ''].filter(Boolean).join(' ')}); }
   if (u.pathname === '/brinstall' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
     if (!TXON) return send(res, 400, {error: 'на этом устройстве браузер ставится иначе'}); if (DMMAPP && APKV < 5) return send(res, 400, {error: 'нужен DMM Helper сборки 5 или новее'});
     if (await chrReady()) return send(res, 200, {ok: true, ready: true});
@@ -2812,6 +2818,8 @@ const srvId = v => { v = String(v || ''); if (!/^[0-9A-Za-z_-]{1,60}$/.test(v)) 
 const srvMe = () => 'dev:' + cfg.net.id;
 const srvDl = s => (s && s.data && Array.isArray(s.data.dialogs) ? s.data.dialogs : []).filter(D => D && D.id);
 const srvMine = s => srvDl(s).filter(D => D.ck && D.ck.by === srvMe());
+const srvTurn = s => { const c = s && s.data && s.data.chat; return c && c.turn && typeof c.turn === 'object' ? c.turn : null; }; // снимок хода Ассистента в копии (запрос 54)
+const srvWork = s => srvMine(s).length > 0 || (srvTurn(s) || {}).by === srvMe(); // этот помощник ведёт работу сохранения: диалоги или ход Ассистента
 async function srvKeep(s) { await fs.mkdir(SRV_DIR, {recursive: true, mode: 0o700}); await fs.writeFile(path.join(SRV_DIR, s.id + '.json'), JSON.stringify(s), {mode: 0o600}); }
 (async () => { try { for (const f of await fs.readdir(SRV_DIR)) if (f.endsWith('.json')) { try { const s = JSON.parse(await fs.readFile(path.join(SRV_DIR, f), 'utf8')); if (s && s.id) SRV.set(s.id, s); } catch (e) {} } } catch (e) {}
   setTimeout(() => { for (const s of SRV.values()) srvTell(s, 'ask', {id: s.id}); }, 3000).unref(); })(); // после запуска: где теперь работа — спросить устройства работы (пока его не было, её могли взять)
@@ -2836,7 +2844,22 @@ async function engDl() { if (ENG_DL) return ENG_DL; ENG_DL = (async () => { try 
   await fs.mkdir(ENG_DIR, {recursive: true, mode: 0o700}); await fs.writeFile(path.join(ENG_DIR, 'engine.js.new'), b, {mode: 0o600}); await fs.rename(path.join(ENG_DIR, 'engine.js.new'), path.join(ENG_DIR, 'engine.js'));
   await fs.writeFile(path.join(ENG_DIR, 'engine.json'), JSON.stringify(m), {mode: 0o600}); ENG = m; ENG_FAIL = 0;
   console.log('Движок DMM ' + m.v + ' (формат данных ' + m.schema + ') скачан из Helpers'); } catch (e) {} finally { ENG_DL = null; } })(); return ENG_DL; }
-engLoad().then(() => engDl()); setInterval(engDl, 6 * 3600000).unref();
+engLoad().then(() => { if (!ENG) engDl(); }); // движка ещё нет — скачать (без него работа без страницы не идёт); новый — только по кнопке «Проверить обновление» (запрос 54)
+// виджеты DMM на экране телефона (запрос 50): снимок вида для телефона от страницы — в папку виджетов, список — для «Виджета DMM» в DMM Helper; нажатие открывает интерфейс
+const WDG_DIR = path.join(os.homedir(), '.agents-helper', 'widgets');
+H['/widgets/put'] = async b => { const id = String(b.id || ''); if (!/^w[0-9a-z]{1,40}$/.test(id)) throw new Error('неверный id виджета');
+  const png = Buffer.from(String(b.png || ''), 'base64'); if (png.length < 8 || png.length > 4e6 || png.readUInt32BE(0) !== 0x89504e47) throw new Error('снимок виджета — не PNG до 4 МБ');
+  await fs.mkdir(WDG_DIR, {recursive: true, mode: 0o700}); await fs.writeFile(path.join(WDG_DIR, id + '.png'), png, {mode: 0o600});
+  const lf = path.join(WDG_DIR, 'list.json'); let L = []; try { L = JSON.parse(await fs.readFile(lf, 'utf8')); } catch (e) {} if (!Array.isArray(L)) L = [];
+  L = L.filter(x => x && x.id !== id).concat([{id, name: String(b.name || 'Виджет').slice(0, 80), save: String(b.save || ''), at: Date.now(), open: ''}]);
+  await fs.writeFile(lf, JSON.stringify(L), {mode: 0o600}); await wdgLink(true);
+  return {ok: true}; };
+// адрес, который открывает нажатие «Виджета DMM», — нынешний адрес помощника (адрес туннеля меняется при перезапуске): пишется в list.json при каждой смене, затем команда службе «wdg»
+async function wdgLink(force) { const lf = path.join(WDG_DIR, 'list.json'); let L; try { L = JSON.parse(await fs.readFile(lf, 'utf8')); } catch (e) { return; } if (!Array.isArray(L)) return;
+  const base = String((ownUse() ? cfg.own : NET.url) || '').replace(/\/$/, ''); let ch = false;
+  L.forEach(x => { if (!x || !x.id) return; const o = base ? base + '/#w=' + x.id : ''; if (x.open !== o) { x.open = o; ch = true; } });
+  if (ch) await fs.writeFile(lf, JSON.stringify(L), {mode: 0o600});
+  if ((ch || force) && DMMAPP && APKV >= 8) { try { const A = await axOpen(); try { await A.cmd('wdg'); } finally { A.end(); } } catch (e) {} } } // DMM Helper перерисовывает «Виджеты DMM» на экране
 H['/engine/update'] = async () => { await engDl(); return {engine: ENG ? {v: ENG.v, schema: ENG.schema} : null}; }; // «Проверить новый движок» в карточке помощника
 const engOk = () => !!ENG && ENG_OFF !== ENG.sha256;
 const engFits = s => engOk() && s.engOff !== ENG.sha256 && !(+((s.data || {}).v) > ENG.schema); // engOff — движок падал на этом сохранении
@@ -2898,6 +2921,8 @@ function srvMerge(s, data, from) { const F = s.fin || (s.fin = {}), ft = id => +
     if (W === I && (I.id in F) && (I.ck ? at(I) > ft(I.id) || nw(I, I.id) : nw(I, I.id))) delete F[I.id];
     return W; });
   cur.forEach((E, id) => { if (!inc.some(x => x && x.id === id) && E.ck && String(E.ck.by || '').startsWith('dev:')) d.dialogs.push(E); });
+  { const ET = srvTurn(s), IT = data.chat && data.chat.turn; // ход Ассистента ведёт этот помощник (запрос 54): копия вкладки его не стирает; вкладка взяла ход позже — здесь он отпускается
+    if (ET && ET.by === me && snd !== me && !(IT && IT.by === me)) { if (IT && (+IT.at || 0) > (+ET.at || 0)) { if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'tpark'}]); } else d.chat = s.data.chat; } }
   { const x = SRV_P.get(s.id); if (x && x.led) lost.forEach(id => x.led.delete(id)); }
   if (lost.length && (SRV_P.has(s.id) || SRV_ST.has(s.id))) s.cmd = (s.cmd || []).concat(lost.map(id => ({c: 'park', d: id})));
   return d; }
@@ -2919,6 +2944,7 @@ H['/srv/copy'] = async (b, o) => { if (!(await srvCan())) throw new Error('на 
   return {ok: true, page}; };
 H['/srv/beat'] = async b => { const t = Date.now(); for (const id of (Array.isArray(b.ids) ? b.ids : []).map(String)) { const s = SRV.get(id); if (s) { s.beats[String(b.by || 'tab')] = t; srvTell(s, 'beat', {id, by: String(b.by || 'tab')}); } } return {ok: true}; };
 H['/srv/list'] = async () => ({srv: await srvCan(), items: [...SRV.values()].map(s => ({id: s.id, name: s.name, run: SRV_P.has(s.id), wait: s.wait || '', done: !!s.done, dev: cfg.net.id,
+  turn: (T => T ? {by: String(T.by || ''), at: +T.at || 0} : null)(srvTurn(s)), cn: ((s.data && s.data.chat && s.data.chat.msgs) || []).length, // ход Ассистента и число сообщений переписки (запрос 54)
   dialogs: srvDl(s).filter(D => D.ck).map(D => ({d: D.id, by: D.ck.by, at: +D.ck.at || 0})), fin: Object.entries(s.fin || {}).map(([d, f]) => ({d, t: +(f && f.t) || 0, seq: +(f && f.seq) || 0, n: +(f && f.n) || 0}))}))});
 H['/srv/get'] = async b => { const s = SRV.get(srvId(b.id)), t = Date.now();
   const alive = s ? Object.fromEntries(srvDl(s).filter(D => D.ck && String(D.ck.by || '').startsWith('dev:')).map(D => [D.id, t - (+(s.beats || {})[D.ck.by] || 0) < SRV_T])) : {}; // работа диалога на устройстве идёт: его отметки свежие
@@ -2986,19 +3012,22 @@ async function srvNetTick(t) { if (srvNet()) { SRV_DN = 0; if (!SRV_NL) return f
   return true; }
 async function srvTick() { const t = Date.now(), fresh = t - SRV_T0 < 2 * SRV_T;
   if (await srvNetTick(t)) return; // сети нет или ждём после её возврата — ни подхвата, ни запуска страниц
-  if (fresh && t - SRV_T0 > 3000) for (const s of SRV.values()) if (srvMine(s).length) srvTell(s, 'ask', {id: s.id}); // пока ждёт после запуска — спрашивает снова (адреса устройств обновляются раз в 15 с)
+  if (fresh && t - SRV_T0 > 3000) for (const s of SRV.values()) if (srvWork(s)) srvTell(s, 'ask', {id: s.id}); // пока ждёт после запуска — спрашивает снова (адреса устройств обновляются раз в 15 с)
   for (const s of SRV.values()) { if (!s.data) continue; let ch = false;
     const x = SRV_P.get(s.id), pb = Math.max(+s.pb || 0, x ? x.t0 : 0); // последний признак жизни самой страницы-сервера (её отметка, запись или открытие)
     if (x && t - pb > 3 * SRV_T) { console.log('Сохранение «' + (s.name || s.id) + '»: страница-сервер не отвечает — открывается заново'); srvClose(s.id); }
-    else if ((x && t - pb < SRV_T) || SRV_ST.has(s.id)) { if (srvMine(s).length) { s.beats[srvMe()] = t; srvTell(s, 'beat', {id: s.id, by: srvMe()}); } } // страница-сервер работает — устройство на связи
+    else if ((x && t - pb < SRV_T) || SRV_ST.has(s.id)) { if (srvWork(s)) { s.beats[srvMe()] = t; srvTell(s, 'beat', {id: s.id, by: srvMe()}); } } // страница-сервер работает — устройство на связи
     if (!fresh && await srvHow(s)) for (const D of srvDl(s)) { if (!D.ck) continue; const by = String(D.ck.by || '');
       if (by === srvMe() || !(by in (s.beats || {}))) continue; // работа того, кто здесь не отмечался (страница без устройств), не берётся
       if (!by.startsWith('dev:') && s.hold) continue; // вкладка отпустила работу до открытия сохранения («Отложить», смена сохранения, «Выход»)
       if (t - +s.beats[by] < SRV_T) continue;
       if (srvTaker(s, D, by.startsWith('dev:') ? by.slice(4) : '') === cfg.net.id) { D.ck.by = srvMe(); D.ck.at = t; s.done = false; srvUnpark(s, D.id); ch = true;
         if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'revive', d: D.id}]); /* страница-сервер уже открыта — продолжит и этот диалог */ console.log('Сохранение «' + (s.name || s.id) + '»: ' + (by.startsWith('dev:') ? 'устройство работы пропало' : 'страница не на связи') + ' — работа диалога «' + (D.name || D.id) + '» продолжается здесь'); } }
+    { const T = srvTurn(s), by = String((T && T.by) || ''); // ход Ассистента: вкладка, которая его вела, пропала (нет отметок SRV_T) — ход берёт помощник по тем же правилам (запрос 54)
+      if (!fresh && T && by && by !== srvMe() && by in (s.beats || {}) && !(!by.startsWith('dev:') && s.hold) && t - +s.beats[by] >= SRV_T && await srvHow(s) && srvTaker(s, {id: ''}, by.startsWith('dev:') ? by.slice(4) : '') === cfg.net.id) {
+        T.by = srvMe(); T.at = t; s.done = false; ch = true; if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'turn'}]); console.log('Сохранение «' + (s.name || s.id) + '»: ход Ассистента продолжается здесь'); } }
     if (ch) { await srvKeep(s); srvShare(s); } // остальные устройства знают, где теперь работа
-    if (srvMine(s).length && !SRV_P.has(s.id) && !s.done && !fresh) srvStart(s).catch(e => console.log('Страница-сервер не открылась: ' + e.message)); } }
+    if (srvWork(s) && !SRV_P.has(s.id) && !s.done && !fresh) srvStart(s).catch(e => console.log('Страница-сервер не открылась: ' + e.message)); } }
 setInterval(() => { srvTick().catch(() => {}); }, Math.min(5000, SRV_T / 3)).unref();
 // запросы страницы-сервера: только к своему порту по адресу 127.0.0.1, не через интернет-адрес; ключ запуска — в заголовке x-dmm-srv
 async function srvLocal(req, res, u) {
@@ -3132,7 +3161,7 @@ serve(false).listen(PORT, '127.0.0.1', () => {
   limNow().then(L => { if (L.length) console.log('Ограничения на этом устройстве:\n - ' + L.join('\n - ') + '\n'); });
   tunnel(); setInterval(tunnel, 10000).unref();
   if (DMMAPP && APKV >= HWV) setTimeout(() => { hwSync().catch(() => {}); }, 2000).unref(); // переключатели «Разрешений» — службе DMM Helper (решение 6)
-  if (!NOUPD && process.env.DMM_WORKER === '1') { setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY || 20000).unref(); setInterval(updCheck, UPD_EVERY).unref(); setTimeout(apkCheck, 25000).unref(); setInterval(apkCheck, UPD_EVERY).unref(); setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); }
+  if (!NOUPD && process.env.DMM_WORKER === '1') { if (process.env.DMM_UPDATE_DELAY) setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY).unref(); /* только тест; обновление — только по кнопке «Проверить обновление» (запрос 54) */ setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); }
   else if (process.env.DMM_BR_AUTO === '1') setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); // тест: сам ставит и без рабочего процесса
 });
 // проверка обновления: файл помощника из корня репозитория Helpers; версия новее — сохраняется (только владельцу), проверяется синтаксис;
