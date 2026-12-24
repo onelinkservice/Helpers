@@ -17,7 +17,7 @@
 //   --dir ПАПКА    рабочая папка: скиллы, файлы, запуски (по умолчанию ~/AgentsWorkspace)
 //   --no-open      не открывать окно разрешений само (адрес печатается в консоли)
 //   --no-lan       не принимать устройства сети из домашней сети (по умолчанию — порт --port + 2, только в сети устройств)
-//   --no-update    не обновляться (по умолчанию помощник сам берёт последнюю версию из корня открытого репозитория onelinkservice/Helpers)
+//   --no-update    не обновляться (по умолчанию помощник берёт последнюю версию из корня открытого репозитория onelinkservice/Helpers по кнопке «Проверить обновление» в своём окне)
 // Окно помощника: имя устройства, интернет-адрес, код подключения (10 минут), ограничения на этом устройстве, запросы на разрешение.
 // CFD_URL (необязательно) — другое место загрузки cloudflared; CLOUDFLARED — путь к уже установленному (в приложении для Android — свой: скачанные файлы там не запускаются).
 // Поиск: по умолчанию DuckDuckGo; с переменной окружения BRAVE_API_KEY — Brave Search API.
@@ -42,10 +42,11 @@ const argv = process.argv.slice(2);
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 30;
+const VERSION = 31;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 31, date: '2026-12-25', items: ['Сеть устройств — прямо в окне DMM Helper: раздел «Сеть устройств» создаёт сеть и задаёт или меняет её пароль; «Забыли пароль сети?» подтверждается здесь, в окне.', '«Остановить» в интерфейсе останавливает и ход Ассистента, который продолжал этот помощник: ответ остановленного хода не приходит, сам ход больше не начинается.', 'Запуск агента, начатый Ассистентом, закончился на помощнике — в диалоге появляется «Запуск … закончен».']},
   {v: 30, date: '2026-12-25', items: ['Интерфейс хранится на этом устройстве: кнопка «Открыть интерфейс» вверху окна открывает его по адресу 127.0.0.1, он работает и без интернета.', 'Копий интерфейса у помощника больше нет: помощник сам скачивает из Helpers код обработки и библиотеки и ведёт работу без открытой страницы — в своём браузере (картинки, PDF), а если браузер не открывается — без него.', 'Файлы сохранений копируются на все устройства сети, большие — частями; помощники файлы сами не удаляют.', 'На телефоне одна версия — «DMM Helper, версия N», и одна кнопка «Проверить обновление» обновляет всё; новую версию приложения телефон ставит после «Обновить».', 'Интерфейс в DMM Helper открывается в браузере телефона.', 'Новая версия DMM Helper: одна версия вместо версии помощника и сборки приложения.']},
   {v: 29, date: '2026-12-24', items: ['Обновления проверяются только по кнопке «Проверить обновление» вверху окна: помощник, движок DMM и приложение DMM Helper (сборки 8 и новее) — без проверок по времени.', 'Строка о работе без открытой страницы DMM — только когда помощник правда не сможет её продолжить, с причиной и тем, что нажать.', 'Работу агентов и начатый ход Ассистента помощник продолжает, когда страницу DMM закрыли, как бы её ни открыли: по ссылке, артефактом в Claude или файлом.', 'Снимки виджетов для «Виджета DMM» на экране телефона (DMM Helper сборки 8).', '«Виджет DMM» в списке виджетов телефона: ставится на рабочий стол, при установке выбираете, какой виджет из интерфейса DMM показать; нажатие открывает его в интерфейсе.', 'Новые сборки DMM Helper — только по кнопке «Проверить обновление» в окне помощника, без проверок по времени.']},
   {v: 28, date: '2026-12-24', items: ['Вверху окна помощника — версия помощника и сборка приложения DMM Helper.', 'Помощник проверяет свою новую версию раз в минуту, а не раз в 6 часов (файл скачивается, только если он изменился); новую сборку DMM Helper — тоже раз в минуту и пишет о ней в окне.', 'Кнопка «Проверить обновление»: проверяет сразу; новая версия есть — помощник обновляется сразу или пишет, какую работу ждёт; на телефоне заодно проверяется новая сборка DMM Helper.']},
@@ -160,6 +161,7 @@ button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--li
 <details class="c" data-s="perm"><summary><b>Разрешения</b></summary><div class="m">Что помощник может делать по просьбе агентов, Ассистента и своих нейросетей. «Нельзя» — агент получит отказ. Меняется только здесь.</div><div id="pm"></div></details>
 <details class="c" data-s="br" id="bc" style="display:none"><summary><b>Браузер для агентов</b></summary><div class="m" id="bm"></div><button id="bin" style="display:none" onclick="post('/brinstall',{}).then(r=>{if(r&&r.error)document.getElementById('bm').textContent=r.error;brs()})">Поставить сейчас</button><div id="bl"></div><div id="bv"></div></details>
 <details class="c" data-s="code"><summary><b>Адрес и код подключения</b></summary><div id="a"></div><div>Код подключения: <b id="c"></b> <span class="m" id="t"></span></div><button id="n">Новый код</button></details>
+<details class="c" data-s="net"><summary><b>Сеть устройств</b></summary><div class="m" id="nst"></div><div id="nf"></div><div class="m" id="nm"></div></details>
 <details class="c" data-s="own"><summary><b>Свой постоянный адрес</b></summary><div class="m">Адрес Cloudflare меняется при каждом запуске. Постоянный адрес — пересылка Cloudflare (бесплатный Worker на workers.dev, код — кнопка «Код пересылки») или свой туннель или домен на порт ${PORT} этого устройства. Впишите его: страница и коннектор claude.ai будут ходить по нему, а по своему туннелю или домену — и устройства сети. Пусто — только Cloudflare.</div><div class="t"><span><input id="ow" placeholder="https://…" style="width:100%;box-sizing:border-box"></span><button id="os">Сохранить</button></div><div class="m" id="oe"></div><div id="rs"></div><button id="rc">Код пересылки</button><div id="rb" hidden><textarea id="rt" readonly rows="8" style="width:100%;box-sizing:border-box;font:12px monospace"></textarea><button id="ry">Скопировать</button> <span class="m" id="re"></span></div><div class="m" id="lw"></div></details>
 <details class="c" data-s="md"><summary><b>Подтверждения</b></summary><div id="md"></div></details>
 <details class="c" data-s="tools"><summary><b>Свои инструменты</b></summary><div id="tl"></div><div class="f"><input id="tn" placeholder="Название"><input id="td" placeholder="Описание — что делает"><input id="tf" placeholder="Папка, например /home/me/tools/report"><input id="tm" placeholder="Главный файл, например main.py"><button id="ta" class="y">Добавить</button> <span class="m" id="te"></span></div></details>
@@ -205,6 +207,18 @@ const r=await fetch('/tool/add',{method:'POST',headers:{'content-type':'applicat
 e.textContent=r.ok?'':j.error;if(r.ok){['tn','td','tf','tm'].forEach(i=>{document.getElementById(i).value=''});tls()}};
 /* нейросети: подписка — есть ли программа; ключ — поле, «Сохранить», «Проверить» (модели сервиса), модель, «Убрать» с «Да/Нет» */
 const post=(p,b)=>fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({key:K},b))}).then(r=>r.json());
+/* сеть устройств прямо в окне (запрос 57, решение 4): создать сеть, сменить пароль сети — без кода подключения */
+let NWS='';async function netw(){let j;try{j=await (await fetch('/winnet?key='+K)).json()}catch(e){return}const s=JSON.stringify(j);if(s===NWS)return;NWS=s;
+  const st=document.getElementById('nst'),f=document.getElementById('nf');if(!st)return;f.textContent='';
+  const inp=ph=>{const i=document.createElement('input');i.type='password';i.placeholder=ph;i.autocomplete='new-password';return i};
+  const form=(lbl,op)=>{const a=inp('Пароль сети (от 8 знаков)'),b=inp('Ещё раз'),g=document.createElement('button');g.textContent=lbl;
+    g.onclick=async()=>{const m=document.getElementById('nm');if(a.value.length<8){m.textContent='Пароль сети — от 8 знаков.';return}if(a.value!==b.value){m.textContent='Пароли не совпадают.';return}
+      g.disabled=true;m.textContent='…';const r=await post('/winnet',{op,password:a.value}).catch(()=>({error:'нет связи с помощником'}));m.textContent=r.error||(op==='set'?'Сеть создана. Пароль сети теперь вводят на странице DMM для входа и при «Сохранить» и «Загрузить».':'Пароль сети сменён: это устройство теперь в новой сети. Другие устройства добавьте в неё на их странице.');g.disabled=false;NS='';netw()};
+    f.append(a,b,g)};
+  if(!j.on){st.textContent='Сети устройств ещё нет. Задайте пароль сети: придумайте сами, от 8 знаков. Это не код подключения из 6 цифр.';form('Создать сеть','set')}
+  else{st.textContent='Устройство в сети устройств'+(j.n?' (ещё устройств: '+j.n+')':'')+'. Пароль сети вводят на странице DMM: вход с другого устройства, «Сохранить» и «Загрузить».';
+    const c=document.createElement('button');c.textContent='Сменить пароль сети';c.onclick=()=>{c.remove();form('Сменить','renew')};f.append(c)}}
+netw();setInterval(netw,3000);
 const SUBN={claude:['claude','Claude Code'],chatgpt:['codex','Codex'],gemini:['gemini','Gemini CLI']};let OPENED='',AIT=null;const AERR={};/* отказ помощника на «Обновить» — виден рядом с кнопкой */
 async function ais(){let j={sub:{},conns:[]};try{j=await (await fetch('/ais?key='+K)).json()}catch(e){}const b=document.getElementById('ai');b.textContent='';aiOpen(!Object.values(j.logged||{}).some(Boolean)&&!(j.conns||[]).some(c=>c.has)||Object.values(j.login||{}).some(x=>x&&x.st==='wait'));
 const row=(kind,title,c)=>{const w=document.createElement('div');w.style.marginTop='10px';const d=document.createElement('div');d.className='t';d.style.flexWrap='wrap';const h=document.createElement('b');h.textContent=title;w.append(h);
@@ -2623,6 +2637,14 @@ H['/net/join'] = async (b, o) => {
 };
 H['/net/forget'] = async b => { const id = String(b.id || ''); if (!netOn() || id === cfg.net.id) throw new Error('нет такого устройства в сети');
   (cfg.net.gone || (cfg.net.gone = {}))[id] = Date.now(); delete (cfg.net.peers || {})[id]; await saveCfg(); return {ok: true}; };
+// создать сеть или сменить пароль сети из окна (запрос 57, решение 4): смена — выход из прежней сети и новая сеть с новым паролем; при работе диалогов этого устройства — нельзя
+async function winNet(op, p) { if (p.length < 8) throw new Error('пароль сети — от 8 знаков');
+  if (op === 'set') { if (netOn()) throw new Error('это устройство уже в сети устройств'); }
+  else if (op === 'renew') { if (!netOn()) throw new Error('сети ещё нет — создайте её');
+    if ([...SRV.values()].some(s => srvMine(s).length)) throw new Error('на этом устройстве идёт работа диалогов: дождитесь конца или остановите её');
+    lanStop(); cfg.net = {id: crypto.randomBytes(8).toString('hex')}; }
+  else throw new Error('нет такого действия');
+  Object.assign(cfg.net, await netSec(p, crypto.randomBytes(16).toString('hex')), {peers: {}, gone: {}}); await saveCfg(); lanStart(); console.log(op === 'set' ? 'Сеть устройств создана в окне помощника' : 'Пароль сети сменён в окне помощника: новая сеть'); return {ok: true}; }
 H['/net/off'] = async (b, o) => {
   if ((await ask(o, 'net', 'Выйти из сети устройств', 'Страница: ' + o + '\nПароль сети на этом устройстве будет стёрт; страницы, вошедшие по паролю, к нему больше не подключатся', '')) === 'deny') throw new Error('запрещено пользователем');
   cfg.net = {id: crypto.randomBytes(8).toString('hex')}; await saveCfg(); lanStop(); return {ok: true};
@@ -2688,6 +2710,10 @@ async function win(req, res, u, origin) {
   if (u.pathname === '/newcode' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); newCode(); return send(res, 200, {ok: true}); }
   if (u.pathname === '/pending' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'});
     lastPoll = Date.now(); return send(res, 200, [...pending.values()].map(x => ({id: x.id, origin: x.origin, title: x.title, detail: x.detail, always: !!x.ruleKey}))); }
+  /* сеть устройств из окна этого устройства (запрос 57, решение 4): только окно (ключ окна, свой адрес) — подтверждение не нужно, нажатие в окне и есть оно */
+  if (u.pathname === '/winnet' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, {on: netOn(), n: Object.keys(cfg.net.peers || {}).length}); }
+  if (u.pathname === '/winnet' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
+    try { return send(res, 200, await winNet(String(b.op || ''), String(b.password || ''))); } catch (e) { return send(res, 200, {error: String((e && e.message) || e)}); } }
   if (u.pathname === '/approve' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
     const x = pending.get(b.id); if (x) x.done(['once', 'always', 'deny'].includes(b.answer) ? b.answer : 'deny'); return send(res, 200, {ok: true}); }
   if (u.pathname === '/mode' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, {mode: mode()}); }
@@ -2860,6 +2886,7 @@ const srvId = v => { v = String(v || ''); if (!/^[0-9A-Za-z_-]{1,60}$/.test(v)) 
 const srvMe = () => 'dev:' + cfg.net.id;
 const srvDl = s => (s && s.data && Array.isArray(s.data.dialogs) ? s.data.dialogs : []).filter(D => D && D.id);
 const srvMine = s => srvDl(s).filter(D => D.ck && D.ck.by === srvMe());
+const dead0 = (s, T) => { const S = +((s.data && s.data.chat && s.data.chat.stop) || 0); return !!(T && S && (+(T.t0 || T.at) || 0) <= S); };
 const srvTurn = s => { const c = s && s.data && s.data.chat; return c && c.turn && typeof c.turn === 'object' ? c.turn : null; }; // снимок хода Ассистента в копии (запрос 54)
 const srvWork = s => srvMine(s).length > 0 || (srvTurn(s) || {}).by === srvMe(); // этот помощник ведёт работу сохранения: диалоги или ход Ассистента
 async function srvKeep(s) { await fs.mkdir(SRV_DIR, {recursive: true, mode: 0o700}); await fs.writeFile(path.join(SRV_DIR, s.id + '.json'), JSON.stringify(s), {mode: 0o600}); }
@@ -2970,8 +2997,12 @@ function srvMerge(s, data, from) { const F = s.fin || (s.fin = {}), ft = id => +
     if (W === I && (I.id in F) && (I.ck ? at(I) > ft(I.id) || nw(I, I.id) : nw(I, I.id))) delete F[I.id];
     return W; });
   cur.forEach((E, id) => { if (!inc.some(x => x && x.id === id) && E.ck && String(E.ck.by || '').startsWith('dev:')) d.dialogs.push(E); });
-  { const ET = srvTurn(s), IT = data.chat && data.chat.turn; // ход Ассистента ведёт этот помощник (запрос 54): копия вкладки его не стирает; вкладка взяла ход позже — здесь он отпускается
+  const EC = (s.data && s.data.chat) || {}, IC = data.chat || {}, ES = +EC.stop || 0, IS = +IC.stop || 0, dead = (T, S) => !!(T && S && (+(T.t0 || T.at) || 0) <= S); // «Остановить» (запрос 58, решение 9): переписка с более новой остановкой — целиком, мёртвый ход снимается
+  if (ES !== IS) { const ET = srvTurn(s), W = IS > ES ? IC : EC; d.chat = Object.assign({}, W, {turn: dead(W.turn, Math.max(ES, IS)) ? null : (W.turn || null)});
+    if (IS > ES && ET && ET.by === me && dead(ET, IS) && (SRV_P.has(s.id) || SRV_ST.has(s.id))) s.cmd = (s.cmd || []).concat([{c: 'tstop'}]); }
+  else { const ET = srvTurn(s), IT = data.chat && data.chat.turn; // ход Ассистента ведёт этот помощник (запрос 54): копия вкладки его не стирает; вкладка взяла ход позже — здесь он отпускается
     if (ET && ET.by === me && snd !== me && !(IT && IT.by === me)) { if (IT && (+IT.at || 0) > (+ET.at || 0)) { if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'tpark'}]); } else d.chat = s.data.chat; } }
+  if (d.chat && dead(d.chat.turn, +d.chat.stop || 0)) d.chat = Object.assign({}, d.chat, {turn: null});
   { const x = SRV_P.get(s.id); if (x && x.led) lost.forEach(id => x.led.delete(id)); }
   if (lost.length && (SRV_P.has(s.id) || SRV_ST.has(s.id))) s.cmd = (s.cmd || []).concat(lost.map(id => ({c: 'park', d: id})));
   return d; }
@@ -2993,7 +3024,7 @@ H['/srv/copy'] = async (b, o) => { if (!(await srvCan())) throw new Error('на 
   return {ok: true, page}; };
 H['/srv/beat'] = async b => { const t = Date.now(); for (const id of (Array.isArray(b.ids) ? b.ids : []).map(String)) { const s = SRV.get(id); if (s) { s.beats[String(b.by || 'tab')] = t; srvTell(s, 'beat', {id, by: String(b.by || 'tab')}); } } return {ok: true}; };
 H['/srv/list'] = async () => ({srv: await srvCan(), items: [...SRV.values()].map(s => ({id: s.id, name: s.name, run: SRV_P.has(s.id), wait: s.wait || '', done: !!s.done, dev: cfg.net.id,
-  turn: (T => T ? {by: String(T.by || ''), at: +T.at || 0} : null)(srvTurn(s)), cn: ((s.data && s.data.chat && s.data.chat.msgs) || []).length, // ход Ассистента и число сообщений переписки (запрос 54)
+  turn: (T => T ? {by: String(T.by || ''), at: +T.at || 0, t0: +T.t0 || 0} : null)(srvTurn(s)), cn: ((s.data && s.data.chat && s.data.chat.msgs) || []).length, // ход Ассистента и число сообщений переписки (запрос 54)
   dialogs: srvDl(s).filter(D => D.ck).map(D => ({d: D.id, by: D.ck.by, at: +D.ck.at || 0})), fin: Object.entries(s.fin || {}).map(([d, f]) => ({d, t: +(f && f.t) || 0, seq: +(f && f.seq) || 0, n: +(f && f.n) || 0}))}))});
 H['/srv/get'] = async b => { const s = SRV.get(srvId(b.id)), t = Date.now();
   const alive = s ? Object.fromEntries(srvDl(s).filter(D => D.ck && String(D.ck.by || '').startsWith('dev:')).map(D => [D.id, t - (+(s.beats || {})[D.ck.by] || 0) < SRV_T])) : {}; // работа диалога на устройстве идёт: его отметки свежие
@@ -3079,7 +3110,8 @@ async function srvTick() { const t = Date.now(), fresh = t - SRV_T0 < 2 * SRV_T;
       if (srvTaker(s, D, by.startsWith('dev:') ? by.slice(4) : '') === cfg.net.id) { D.ck.by = srvMe(); D.ck.at = t; s.done = false; srvUnpark(s, D.id); ch = true;
         if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'revive', d: D.id}]); /* страница-сервер уже открыта — продолжит и этот диалог */ console.log('Сохранение «' + (s.name || s.id) + '»: ' + (by.startsWith('dev:') ? 'устройство работы пропало' : 'страница не на связи') + ' — работа диалога «' + (D.name || D.id) + '» продолжается здесь'); } }
     { const T = srvTurn(s), by = String((T && T.by) || ''); // ход Ассистента: вкладка, которая его вела, пропала (нет отметок SRV_T) — ход берёт помощник по тем же правилам (запрос 54)
-      if (!fresh && T && by && by !== srvMe() && by in (s.beats || {}) && !(!by.startsWith('dev:') && s.hold) && t - +s.beats[by] >= SRV_T && await srvHow(s) && srvTaker(s, {id: ''}, by.startsWith('dev:') ? by.slice(4) : '') === cfg.net.id) {
+      if (T && dead0(s, T)) { s.data.chat.turn = null; ch = true; } // ход не позже «Остановить» не перехватывается, а снимается (запрос 58, решение 9)
+      else if (!fresh && T && by && by !== srvMe() && by in (s.beats || {}) && !(!by.startsWith('dev:') && s.hold) && t - +s.beats[by] >= SRV_T && await srvHow(s) && srvTaker(s, {id: ''}, by.startsWith('dev:') ? by.slice(4) : '') === cfg.net.id) {
         T.by = srvMe(); T.at = t; s.done = false; ch = true; if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'turn'}]); console.log('Сохранение «' + (s.name || s.id) + '»: ход Ассистента продолжается здесь'); } }
     if (ch) { await srvKeep(s); srvShare(s); } // остальные устройства знают, где теперь работа
     if (srvWork(s) && !SRV_P.has(s.id) && !s.done && !fresh) srvStart(s).catch(e => console.log('Страница-сервер не открылась: ' + e.message)); } }
