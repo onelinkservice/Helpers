@@ -14,10 +14,6 @@ function envBrowser(){const W=window,ok=f=>{try{return f()}catch(e){return null}
     syncPost(u,h,body){const x=new XMLHttpRequest();x.open('POST',u,false);Object.entries(h||{}).forEach(([k,v])=>x.setRequestHeader(k,v));x.send(body);return {status:x.status,text:x.responseText}},
     get claude(){return W.claude||null},get locks(){return (typeof navigator!=='undefined'&&navigator.locks)||null},get one(){return W.DMM_ONE||null},
     src:()=>SRC0,
-    /* код этой страницы (страница-сервер, решение 23): из файла одной страницей, с адреса помощника — agents.html из кэша своей версии (по адресу / помощник отдаёт загрузчик, запрос 45), иначе — своим адресом */
-    async pageCode(){const O=W.DMM_ONE;if(O&&O.src)return Util.unb64(O.src);if(!/^https?:$/.test(location.protocol))return null;
-      const sw=navigator.serviceWorker&&navigator.serviceWorker.controller&&/\/dmm-sw\.js$/.test(navigator.serviceWorker.controller.scriptURL||'');
-      for(const u of sw?['/agents.html']:[location.href.split('#')[0],'index.html']){try{const r=await fetch(u,{cache:'no-store'});if(r.ok){const b=new Uint8Array(await r.arrayBuffer());if(new TextDecoder().decode(b).includes('const Helper=('))return b}}catch(e){}}return null},
     async arch(){try{const h=await navigator.userAgentData.getHighEntropyValues(['architecture']);if(h.architecture==='arm')return 'arm64'}catch(e){return /aarch64|arm64/i.test(navigator.userAgent)?'arm64':'amd64'}return /aarch64|arm64/i.test(navigator.userAgent)?'arm64':'amd64'},
     /* библиотека vendor/: глобальное имя g, файл по адресу src */
     lib(g,src){if(W[g])return Promise.resolve(W[g]);return new Promise((y,n)=>{const e=document.createElement('script');e.src=src;e.onload=()=>W[g]?y(W[g]):n(new Error('нет '+g));e.onerror=()=>n(Object.assign(new Error('нет файла'),{nofile:true}));document.head.append(e)})},
@@ -33,7 +29,7 @@ function envBrowser(){const W=window,ok=f=>{try{return f()}catch(e){return null}
 function envHost(io){io=io||{};const mem=()=>{const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i]===undefined?null:[...m.keys()][i],getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(String(k))}}};
   const no=w=>()=>{throw new Error('без страницы нет '+w)};
   return Object.assign({kind:'host',ls:mem(),ss:mem(),temp:false,idb:null,range:null,hash:'',loc:()=>({protocol:'dmm:',origin:'',pathname:'',href:''}),syncPost:no('страницы-сервера'),
-    claude:null,locks:null,one:null,src:()=>'',pageCode:async()=>null,arch:async()=>'amd64',lib:()=>Promise.reject(new Error('без страницы нет библиотек')),
+    claude:null,locks:null,one:null,src:()=>'',arch:async()=>'amd64',lib:()=>Promise.reject(new Error('без страницы нет библиотек')),
     canvas:no('холста'),image:async()=>{throw new Error('без страницы нет картинок')},bitmap:async()=>{throw new Error('без страницы нет картинок')},frame:async()=>{throw new Error('без страницы нет рамок')},download:async()=>{throw new Error('без страницы нет скачивания')},
     toParent:()=>{},work:{dev:null,fon:null}},io)}
 const ENV=typeof DMM_IO!=='undefined'?envHost(DMM_IO):envBrowser();
@@ -675,6 +671,9 @@ const Persist={
   quiet:false,ch(k){if(!Persist.quiet&&Persist.isCfg(k))Bus.emit('cfg',{k})},
   /* настройки открытые: {ключ: значение}; JSON-значения разобраны (копию сливает Backup — недостающие записи внутри ключа) */
   cfg(){const o={};Persist.keys().forEach(k=>{if(Persist.isCfg(k)){const v=Persist.get(k);o[k]=Util.jsonOr(v,v)}});return o},
+  /* перенос на новый адрес страницы (запрос 55, решение 9): ключи нейросетей и настройки браузера — без помощников (их токены выданы прежнему адресу) */
+  moveOut(){const o=Persist.cfg();Persist.HKEYS.forEach(k=>delete o[k]);return o},
+  moveIn(o){if(!o||typeof o!=='object')return 0;let n=0;Object.entries(o).forEach(([k,v])=>{if(Persist.isCfg(k)&&!Persist.HKEYS.includes(k)&&v!=null){Persist.set(k,typeof v==='string'?v:JSON.stringify(v));n++}});return n},
   /* заменить открытые настройки на o (то же в виде cfg()): лишние ключи удаляются; событий cfg нет */
   cfgSet(o){Persist.quiet=true;try{Persist.keys().forEach(k=>{if(Persist.isCfg(k)&&!(k in o))Persist.del(k)});
     Object.entries(o||{}).forEach(([k,v])=>{if(Persist.isCfg(k)&&v!=null)Persist.set(k,typeof v==='string'?v:JSON.stringify(v))})}finally{Persist.quiet=false}},
@@ -1923,6 +1922,12 @@ function listStep(cx,s){
 /* «Загрузить страницу»: адрес из переменных → текст страницы (через коннектор с инструментом fetch) */
 /* загрузить адрес u (до mx симв.): коннектор claude.ai с fetch, иначе помощник, иначе прямо из браузера (если сайт это разрешает).
    Ошибки: e.raw — текст как есть, e.st — сайт ответил ошибкой, иначе — нет связи */
+/* страница с 127.0.0.1 (интерфейс на устройстве с помощником): адреса этого устройства и домашней сети — как в Node (запрос 55, решение 7); имя проверяется по виду, IP — по диапазонам */
+const LOCPG=/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(String(ENV.loc().origin||''));
+function privHost(u){let h='';try{h=new URL(u).hostname.replace(/^\[|\]$/g,'').toLowerCase()}catch(e){return true}
+  if(/^(localhost|.*\.(local|localhost|lan|home|internal|home\.arpa))$/.test(h))return true;
+  const m=/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);if(m){const [a,b]=[+m[1],+m[2]];return a===0||a===10||a===127||a>=224||(a===100&&b>=64&&b<128)||(a===169&&b===254)||(a===172&&b>=16&&b<32)||(a===192&&b===168)}
+  return h.includes(':')&&(/^(::1?|f[cd]|fe[89ab])/.test(h)||/^::ffff:/.test(h))}
 async function webGet(run,u,mx){
   const er=(m,f)=>Object.assign(new Error(m),f),sv=MCP.connectors.find(x=>(x.tools||[]).includes('fetch'));
   if(MCP.ccOn()&&sv){if(!await MCP.check(sv,true,true))throw er(MCP.ccState(sv.server)||'коннектор недоступен',{raw:true});
@@ -1930,6 +1935,7 @@ async function webGet(run,u,mx){
     let v=r&&r.payload!==undefined?r.payload:r;if(v&&v.structuredContent)v=v.structuredContent;if(v&&Array.isArray(v.content))v=v.content.map(c=>c&&c.text||'').join('');if(typeof v==='string')v=Util.jsonOr(v,v);
     return String(v&&typeof v==='object'?((v.title?v.title+'\n':'')+(v.text!=null?v.text:JSON.stringify(v))):(v==null?'':v)).slice(0,mx)}
   if(Helper.on()){const j=await LLM.withTO(run,()=>Helper.call('/fetch',{url:u,max:mx}));if(j.status>=400)throw er(String(j.status),{st:true});return String((j.title?j.title+'\n':'')+j.text).slice(0,mx)}
+  if(LOCPG&&privHost(u))throw er('адрес '+Util.short(u,80)+' — на этом устройстве или в его сети: странице с адреса 127.0.0.1 нельзя',{raw:true});/* запрос 55, решение 7: браузер такой странице localhost и домашнюю сеть не закрывает */
   const r=await LLM.withTO(run,sg=>fetch(u,{signal:sg}));if(!r.ok)throw er(String(r.status),{st:true});const raw=await r.text();
   return (/html/i.test(r.headers.get('content-type')||'')?raw.replace(/<(script|style)[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ').replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n\n').trim():raw).slice(0,mx)}
 async function fetchStep(cx,s){
@@ -2711,10 +2717,13 @@ async function viaConn(m,h,pth,b,o){
   if(j&&j.parts){let t='';for(let i=0;i<j.parts;i++)t+=(((await call({part:j.id,i})).content||[])[0]||{}).text||'';j=JSON.parse(t)}
   if(!j||typeof j.status!=='number')throw new Error('коннектор «'+CONN+'»: неверный ответ');
   if(j.status!==200)throw new Error((j.json&&j.json.error)||('помощник ответил '+j.status));return j.json}
+/* страница на 127.0.0.1 (запрос 55, решение 1): свой помощник — тот, чей id в сети отдаёт /dmm-page.json по этому адресу; к нему — прямо по 127.0.0.1 (работает без интернета) */
+const LOCOWN=/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(String(ENV.loc().origin||''))&&typeof fetch==='function'?Promise.resolve().then(()=>fetch('/dmm-page.json',{cache:'no-store'})).then(r=>r.ok?r.json():null).then(j=>j&&j.app==='agents-helper'&&j.pid?String(j.pid):'').catch(()=>''):Promise.resolve('');
 async function req(h,pth,b,o){if(Persist.srv&&h.url==='srv')return Persist.srvPost('/act'+pth,b,o&&o.signal);/* страница-сервер — к своему помощнику (решение 23) */if(!okUrl(h.url))throw new Error(BADU);
   const m=await mcn();if(m)return viaConn(m,h,pth,b,o);
   const init={method:pth==='/hello'?'GET':'POST',headers:{'content-type':'application/json',authorization:'Bearer '+(h.token||'')},body:pth==='/hello'?undefined:JSON.stringify(b||{}),signal:o&&o.signal};
-  let r;try{r=await fetch(h.url+pth,init)}catch(e){if(o&&o.signal&&o.signal.aborted)throw e;throw new Error(ENV.claude?'нет связи с помощником: на этой странице нет доступа к коннекторам claude.ai':'нет связи с '+h.url+': помощник не запущен или перезапущен — тогда впишите новый адрес из его окна')}
+  const lp=await LOCOWN,base=lp&&h.net===lp?ENV.loc().origin:h.url;
+  let r;try{r=await fetch(base+pth,init)}catch(e){if(o&&o.signal&&o.signal.aborted)throw e;throw new Error(ENV.claude?'нет связи с помощником: на этой странице нет доступа к коннекторам claude.ai':'нет связи с '+h.url+': помощник не запущен или перезапущен — тогда впишите новый адрес из его окна')}
   const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||('помощник ответил '+r.status));e.http=r.status;throw e}return j}/* http — помощник ответил (не обрыв связи) */
 /* вызов помощника: o.dev — устройство (id или имя), иначе первое подключённое */
 const hcall=(pth,b,o)=>req(pick(o&&o.dev),pth,b,o);
@@ -2726,7 +2735,7 @@ async function probe1(h){const s=sto(h.id);
 const emit=()=>Bus.emit('helper',{paired:hOn()});
 let PR=null;/* последняя проверка помощников (Dev ждёт её перед продолжением запусков) */
 function hProbe(id){return PR=hProbe0(id)}
-async function hProbe0(id){await Promise.all(HL.filter(h=>!id||h.id===id).map(probe1));await netSync();emit();HL.forEach(h=>{pgPush(h)})}
+async function hProbe0(id){await Promise.all(HL.filter(h=>!id||h.id===id).map(probe1));await netSync();emit()}
 /* сеть устройств (запрос 30, решения 11, 12; запрос 33, уточнение 18.12.2026): у помощников сети общий пароль, они знают адреса друг друга;
    вход — адрес любого устройства сети и пароль: страница получает все устройства и один токен сети (действует на всех, пароль не хранится).
    Адрес устройства сменился (перезапуск) — новый берётся у любого подключённого устройства сети; новое устройство сети добавляется само */
@@ -2739,23 +2748,7 @@ async function hNet(u,pass,temp){u=norm(u);if(!okUrl(u))throw new Error(BADU);co
   if(temp&&!Persist.temp)return Persist.toTemp([HKEY]);return hProbe()}
 /* интерфейс с помощника (запрос 33, уточнение 18.12.2026 (4)): страница открыта прямо по адресу помощника — на незнакомом устройстве */
 const FROMH=!ENV.claude&&ENV.loc().protocol==='https:'&&typeof fetch==='function'?fetch('/dmm-page.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>!!(j&&j.app==='agents-helper')).catch(()=>false):Promise.resolve(false);
-/* свой код — помощникам, чтобы они раздавали интерфейс: agents.html и vendor (запрос 30, решение 17); версия — SHA-256 agents.html.
-   Код читается: страница одним файлом — из себя (DMM_ONE); с сайта, помощника и в claude.ai (артефакт из файлов) — своими файлами по адресу страницы (запрос 33, решение 8);
-   страница с диска без DMM_ONE — нечем прочитать, не кладётся */
-let PGO=null;
-const b64=u=>{let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)};
-function pgOwn(){return PGO||(PGO=(async()=>{const html=await ENV.pageCode(),O=ENV.one;/* код страницы и файл одной страницей — адаптер места запуска */
-  if(!html)return null;const src=new TextDecoder().decode(html);if(!src.includes('const Helper=('))return null;
-  const ver=[...new Uint8Array(await crypto.subtle.digest('SHA-256',html))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
-  const files=new Set(['agents.html']);(src.match(/vendor\/fonts\/[\w.-]+\.woff2/g)||[]).forEach(f=>files.add(f));
-  for(const m of src.matchAll(/\['([\w.-]+\.js)','[A-Za-z]\w*'\]/g))files.add('vendor/'+m[1]);
-  const get=async f=>f==='agents.html'?html:O&&O.v&&O.v[f]?Util.unb64(O.v[f]):new Uint8Array(await (await fetch(f)).arrayBuffer());
-  return {ver,html,files:[...files],get}})().catch(()=>null))}
-async function pgPush(h){const s=sto(h.id);if(Persist.srv||!s.paired||!s.info||s.info.page===undefined||s.pgBusy)return;
-  const o=await pgOwn();if(!o||s.info.page===o.ver)return;s.pgBusy=true;
-  try{for(const f of o.files){const d=await o.get(f);await req(h,'/page/put',{ver:o.ver,path:f,data:b64(d)})}
-    await req(h,'/page/done',{ver:o.ver});s.info.page=o.ver;s.pgErr=''}
-  catch(e){s.pgErr=String((e&&e.message)||e)}finally{s.pgBusy=false}}
+/* копий интерфейса помощникам страница не кладёт: работу на помощнике ведёт код обработки из Helpers (запрос 55, решение 4) */
 /* сеть на подключённом устройстве: создать (пароль), добавить в сеть другого устройства (его адрес и пароль), выйти, забыть устройство */
 async function hNetSet(id,pass){const j=await req(byId(id),'/net/set',{password:String(pass||'')});netPut(j.token,j.devices);return hProbe()}
 async function hNetJoin(id,u,pass){const j=await req(byId(id),'/net/join',{url:norm(u),password:String(pass||'')});netPut(j.token,j.devices);return hProbe()}
@@ -3074,7 +3067,7 @@ function phoneTools(T,S,dev,jrun){
 const hHas=dev=>{try{pick(dev);return true}catch(e){return false}};
 /* коннектор: в claude.ai — его название, иначе '' (известно после ответа claude.use) */
 mcn().then(m=>{if(m)emit()});
-return {JT,setAsk,call:hcall,has:hHas,probe:hProbe,on:hOn,text:pcText,tools:pcTools,label:hLabel,add:hAdd,pair:hPair,net:hNet,fromHelper:()=>FROMH,netSet:hNetSet,netJoin:hNetJoin,netOff:hNetOff,engUpdate:hEngUpdate,netForget:hNetForget,setUrl:hSetUrl,remove:hRemove,load:hLoad,rel:hRel,list:hList,first:hFirst,file:hExe,devs:c=>paired().filter(h=>!c||catOf(h.id)===c).map(lab),cats:CATS,catOf,choose:hChoose,sessions:sesList,sesPark,sesRestore,sesDrop,sweep:sesSweep,conn:()=>MCN?CONN:'',probing:()=>PR||Promise.resolve(),pgVer:async()=>{const o=await pgOwn();return o?o.ver:''}};
+return {JT,setAsk,call:hcall,has:hHas,probe:hProbe,on:hOn,text:pcText,tools:pcTools,label:hLabel,add:hAdd,pair:hPair,net:hNet,fromHelper:()=>FROMH,netSet:hNetSet,netJoin:hNetJoin,netOff:hNetOff,engUpdate:hEngUpdate,netForget:hNetForget,setUrl:hSetUrl,remove:hRemove,load:hLoad,rel:hRel,list:hList,first:hFirst,file:hExe,devs:c=>paired().filter(h=>!c||catOf(h.id)===c).map(lab),cats:CATS,catOf,choose:hChoose,sessions:sesList,sesPark,sesRestore,sesDrop,sweep:sesSweep,conn:()=>MCN?CONN:'',probing:()=>PR||Promise.resolve()};
 })();
 /* ---------- MCP (адаптер): коннекторы claude.ai и свои MCP-серверы пользователя ---------- */
 /* коннекторы claude.ai (claude.use('mcp')): разрешение, список инструментов, вызов */
@@ -3254,12 +3247,33 @@ const fSize=n=>n>1048576?(n/1048576).toFixed(1)+' МБ':Math.max(1,Math.round(n/
 const fLine=r=>'«'+r.name+'» ('+(/^image\//.test(r.type)?'картинка':'файл')+' '+r.id+', '+fSize(r.size)+')';
 const fdb=()=>Persist.open('agents-files',d=>d.createObjectStore('f',{keyPath:'id'}));
 async function fPut(blob,name){const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),rec={id,name:String(name||'файл'),type:blob.type||FMIME[fExt(name)]||'application/octet-stream',size:blob.size,blob,time:Date.now()};
-  FMEM[id]=rec;try{const d=await fdb();await new Promise((ok,no)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(rec);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){if(!Persist.temp)Bus.emit('ev','Файл «'+rec.name+'» не сохранён в браузере (есть до закрытия страницы): '+((e&&e.message)||e))}return rec}
+  FMEM[id]=rec;try{const d=await fdb();await new Promise((ok,no)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(rec);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){if(!Persist.temp)Bus.emit('ev','Файл «'+rec.name+'» не сохранён в браузере (есть до закрытия страницы): '+((e&&e.message)||e))}fShare([rec]);return rec}
 async function fAll(){try{const d=await fdb();return await new Promise((ok,no)=>{const q=d.transaction('f').objectStore('f').getAll();q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>no(q.error)})}catch(e){return Object.values(FMEM)}}
-/* добавить файлы (загрузка .dmm; свои не удаляются): list — [{id,name,type,size,time,blob}] */
-async function fAdd(list){if(!list.length)return;list.forEach(r=>{FMEM[r.id]=r});try{const d=await fdb();await new Promise((ok,no)=>{const t=d.transaction('f','readwrite'),st=t.objectStore('f');list.forEach(r=>st.put(r));t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){if(!Persist.temp)Bus.emit('ev','Файлы не сохранены в браузере (есть до закрытия страницы): '+((e&&e.message)||e))}}
+/* добавить файлы (загрузка .dmm; свои не удаляются): list — [{id,name,type,size,time,blob}]; got — пришли с помощника (ему не отдаются) */
+async function fAdd(list,got){if(!list.length)return;if(!got)fShare(list);list.forEach(r=>{FMEM[r.id]=r});try{const d=await fdb();await new Promise((ok,no)=>{const t=d.transaction('f','readwrite'),st=t.objectStore('f');list.forEach(r=>st.put(r));t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){if(!Persist.temp)Bus.emit('ev','Файлы не сохранены в браузере (есть до закрытия страницы): '+((e&&e.message)||e))}}
 async function fGet(ref){ref=String(ref||'').trim().replace(/^file:/,'').replace(/^«|»$/g,'');if(!ref)return null;if(FMEM[ref])return FMEM[ref];
-  const all=await fAll(),r=all.find(x=>x.id===ref)||all.filter(x=>x.name.toLowerCase()===ref.toLowerCase()).sort((a,b)=>b.time-a.time)[0];if(r)FMEM[r.id]=r;return r||null}
+  const all=await fAll(),r=all.find(x=>x.id===ref)||all.filter(x=>x.name.toLowerCase()===ref.toLowerCase()).sort((a,b)=>b.time-a.time)[0];if(r){FMEM[r.id]=r;return r}
+  return /^f[0-9a-z]{6,24}$/.test(ref)?fFrom(ref):null}
+/* файлы — на всех устройствах сети (запрос 56, решение 1): помощникам — файлы, которых у них нет, частями по 8 МБ (запрос — до 30 МБ);
+   файла нет здесь — берётся у помощника (страница и движок на помощнике), сверка sha256 и в своё хранилище */
+const FP=8*1048576,hexOf=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const fPaired=()=>Helper.list().filter(h=>h.st&&h.st.paired);
+async function fSha(blob){return hexOf(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))}
+let FSH=Promise.resolve();
+function fShare(recs){return FSH=FSH.then(async()=>{const H=fPaired(),L=(recs||[]).filter(r=>r&&r.blob&&/^f[0-9a-z]{6,24}$/.test(r.id));if(!H.length||!L.length)return;
+  for(const h of H){let have=[];try{have=(await Helper.call('/files/has',{ids:L.map(r=>r.id)},{dev:h.id})).have||[]}catch(e){continue}
+    for(const r of L.filter(x=>!have.includes(x.id))){try{const sha=await fSha(r.blob),n=Math.max(1,Math.ceil(r.size/FP));
+      for(let i=0;i<n;i++)await Helper.call('/files/put',{id:r.id,name:r.name,type:r.type,size:r.size,sha256:sha,by:Backup.sync.id(),time:r.time,part:i,data:await Util.b64(r.blob.slice(i*FP,(i+1)*FP))},{dev:h.id})}catch(e){}}}}).catch(()=>{})}
+async function fFrom(id){for(const h of fPaired()){try{let j=await Helper.call('/files/get',{id,part:0},{dev:h.id});if(!j||j.none||!j.parts)continue;const P=[Util.unb64(j.data)];
+    for(let i=1;i<j.parts;i++){const x=await Helper.call('/files/get',{id,part:i},{dev:h.id});P.push(Util.unb64(x.data))}
+    const blob=new Blob(P,{type:j.type});if(blob.size!==+j.size||(typeof crypto!=='undefined'&&crypto.subtle&&await fSha(blob)!==j.sha256))continue;
+    const rec={id,name:String(j.name||'файл'),type:String(j.type||'application/octet-stream'),size:blob.size,blob,time:+j.time||Date.now()};await fAdd([rec],true);return rec}catch(e){}}
+  return null}
+Bus.on('helper',({paired})=>{if(paired)setTimeout(()=>{fAll().then(fShare)},2000)});
+/* файлы этого браузера, упомянутые где-либо здесь (все сохранения хранилища, черновики полей ввода): помощники их не удаляют, даже если их нет в снимке браузера,
+   и при каждом обмене снимками получают те, которых у них нет (запрос 56, решение 1) */
+async function fKeep(){const t=JSON.stringify(ScnStore.list().map(x=>x.data))+Persist.keys().filter(k=>/^dmm-draft-/.test(k)).map(k=>Persist.get(k)).join('\n');
+  const L=(await fAll()).filter(r=>r&&t.includes(r.id));fShare(L);return L.map(r=>r.id)}/* подключился помощник — ему файлы, которых у него нет */
 /* библиотеки — только когда нужны, из папки vendor рядом со страницей (на чужие сайты страница не ходит) */
 const LIBS={pdfw:['pdf.worker.min.js','pdfjsWorker'],pdf:['pdf.min.js','pdfjsLib'],docx:['mammoth.browser.min.js','mammoth'],xlsx:['xlsx.mini.min.js','XLSX'],h2c:['html2canvas.min.js','html2canvas'],jspdf:['jspdf.umd.min.js','jspdf']};
 const LIBP={};
@@ -3391,16 +3405,16 @@ function saveFile(name,data){
   if(DLP&&!DL)return DLP.then(ok=>ok?DL.save({filename:name,data}).catch(dlErr):link(name,data));
   return DL?DL.save({filename:name,data}).catch(dlErr):link(name,data)}
 const link=(name,data)=>ENV.download(name,data);
-return {put:fPut,all:fAll,get:fGet,text:fText,check:fCheck,png:fPng,pages:fPages,kind:fKind,SEE,canSee,add:fAdd,make:fMake,ref:fRef,line:fLine,size:fSize,FORMATS:FFMT,ASK:FASK,tools:fileTools,dlInit,saveFile};
+return {put:fPut,all:fAll,get:fGet,keep:fKeep,text:fText,check:fCheck,png:fPng,pages:fPages,kind:fKind,SEE,canSee,add:fAdd,make:fMake,ref:fRef,line:fLine,size:fSize,FORMATS:FFMT,ASK:FASK,tools:fileTools,dlInit,saveFile};
 })();
 
 
 /* ---------- ScnStore (адаптер): список сценариев — в этом браузере (IndexedDB) или в общем хранилище claude.ai. На сервер ничего не уходит ---------- */
 const ScnStore=(()=>{
 const SKEY='agents-scenarios-v1';
-let SCDB=null,SCC=null;const PC={};
-/* где хранятся сценарии: внутри claude.ai — его хранилище; иначе — этот браузер (IndexedDB).
-   На сервер ничего не уходит */
+let SCC=null;
+/* где хранятся сценарии: этот браузер (IndexedDB) и помощники пользователя (снимки браузера, Scenario.sync); на сервер ничего не уходит.
+   Хранилища claude.ai нет (запрос 56, решение 2): прежние сохранения оттуда переносятся сюда, уходят помощникам и после их подтверждения стираются в claude.ai */
 const sdb=()=>Persist.open('agents-scn',d=>{d.createObjectStore('scn',{keyPath:'id'})});
 const sReq=(st,mode,fn)=>mode==='readwrite'&&Persist.ro?Promise.reject(new Error('открыта старая версия интерфейса: сохранения не пишутся')):sdb().then(d=>new Promise((ok,no)=>{const t=d.transaction(st,mode),r=fn(t.objectStore(st));t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)}));
 async function idbLoad(){
@@ -3413,12 +3427,7 @@ async function idbLoad(){
 /* перезаписать один сценарий (тот же id) */
 async function scnSaveItem(it){
   if(Persist.srv){await Persist.srvPost('/put',{data:it.data,time:it.time});SCC=[it];return}/* страница-сервер: сохранение — копия у помощника (решение 23) */
-  if(SCDB){const j=JSON.stringify(it.data),ch=[];for(let i=0;i<j.length;i+=80000)ch.push(j.slice(i,i+80000));
-    PC[it.id+'|'+it.time]=it.data;
-    for(let i=0;i<ch.length;i++)await SCDB.doc('scenarios/'+it.id+'/parts/p'+i).set({i,t:ch[i]});
-    const ps=await SCDB.collection('scenarios/'+it.id+'/parts').get();for(const p of ps.docs)if(+p.data().i>=ch.length)await SCDB.doc('scenarios/'+it.id+'/parts/'+p.id).delete();
-    await SCDB.doc('scenarios/'+it.id).set({name:it.name,time:it.time,n:ch.length});}
-  else if(SCC)await sReq('scn','readwrite',x=>x.put(it));
+  if(SCC)await sReq('scn','readwrite',x=>x.put(it));
   else{const a=scnList(),i=a.findIndex(x=>x.id===it.id);if(i>=0)a[i]=it;else a.push(it);Persist.setJson(SKEY,a)}
   if(SCC){const i=SCC.findIndex(x=>x.id===it.id);if(i>=0)SCC[i]=it;else SCC.push(it)}
 }
@@ -3426,39 +3435,37 @@ async function scnSaveItem(it){
 async function scnAdd(it){const a=scnList();let name=String(it.name||'Сохранение');while(a.some(y=>y.name.toLowerCase()===name.toLowerCase()))name+=' (2)';
   const n={id:it.id&&!a.some(y=>y.id===it.id)?it.id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,time:it.time||new Date().toLocaleString('ru-RU'),data:it.data};await scnSaveItem(n);return n}
 async function scnDelete(id){if(Persist.srv)return;Persist.histClear(id);/* история отмены удалённого сохранения (запрос 46, решение 5) */
-  if(SCDB){const ps=await SCDB.collection('scenarios/'+id+'/parts').get();for(const p of ps.docs)await SCDB.doc('scenarios/'+id+'/parts/'+p.id).delete();await SCDB.doc('scenarios/'+id).delete()}
-  else if(SCC)await sReq('scn','readwrite',x=>x.delete(id));
+  if(SCC)await sReq('scn','readwrite',x=>x.delete(id));
   else Persist.setJson(SKEY,scnList().filter(x=>x.id!==id));
   if(SCC)SCC=SCC.filter(x=>x.id!==id);Bus.emit('scndel',{id})
 }
 const scnList=()=>{if(SCC)return SCC.slice();const a=Persist.json(SKEY,[]);return Array.isArray(a)?a:[]};
-async function scnLoad(snap){
-  const out=[];
-  for(const d of snap.docs){
-    const m=d.data(),k=d.id+'|'+m.time;let data=PC[k];
-    if(!data){
-      const ps=await SCDB.collection('scenarios/'+d.id+'/parts').get();
-      if(ps.size!==m.n)continue;
-      try{data=PC[k]=Schema.migrate(JSON.parse(ps.docs.slice().sort((x,y)=>x.data().i-y.data().i).map(p=>p.data().t).join('')))}catch(e){continue}
-    }
-    out.push({id:d.id,name:m.name,time:m.time,data});
-  }
-  SCC=out;Bus.emit('scn',{});
-}
+/* прежние сохранения в хранилище claude.ai: список {id,name,time,data} и их части */
+async function migRead(db){const out=[],sn=await db.collection('scenarios').get();
+  for(const d of sn.docs){const m=d.data(),ps=await db.collection('scenarios/'+d.id+'/parts').get();if(ps.size!==m.n)continue;
+    try{out.push({id:d.id,name:m.name,time:m.time,data:Schema.migrate(JSON.parse(ps.docs.slice().sort((x,y)=>x.data().i-y.data().i).map(p=>p.data().t).join('')))})}catch(e){}}
+  return out}
+let MIG=null;/* {db,ids} — прежние сохранения claude.ai уже здесь, ждут подтверждения помощников */
+/* у помощника — снимок этого браузера с ними (Scenario.sync: помощник ответил тем же временем снимка): стереть в claude.ai */
+async function migDone(snap){if(!MIG)return;const {db,ids}=MIG,ok=ids.filter(id=>String(snap||'').includes('"'+id+'"')),rest=ids.filter(id=>!ok.includes(id));MIG=rest.length?{db,ids:rest}:null;/* стирается только то, что есть в подтверждённом снимке; остальное — при следующем (запрос 56, решение 2) */
+  if(rest.length)scnSay('Ещё не перенесены на ваши устройства и остаются в хранилище claude.ai: '+rest.length+' сохранений');
+  try{for(const id of ok){const ps=await db.collection('scenarios/'+id+'/parts').get();for(const p of ps.docs)await db.doc('scenarios/'+id+'/parts/'+p.id).delete();await db.doc('scenarios/'+id).delete()}
+    if(ok.length)scnSay('Прежние сохранения из хранилища claude.ai перенесены на ваши устройства и там стёрты: '+ok.length)}catch(e){MIG={db,ids}}}
 const scnSay=msg=>Bus.emit('scn',{msg});
-/* старт хранилища: внутри claude.ai — его общее хранилище; иначе — этот браузер */
+/* старт хранилища: этот браузер; внутри claude.ai — ещё перенос прежних сохранений оттуда (запрос 56, решение 2) */
 async function scnInit(){
   if(Persist.srv){const b=Persist.boot();SCC=b&&b.data?[{id:b.id,name:b.name||b.id,time:b.time||'',data:Schema.migrate(b.data)}]:[];Bus.emit('scn',{});return}/* страница-сервер: одно своё сохранение */
-  let db=null;if(ENV.claude&&ENV.claude.use){try{db=await ENV.claude.use('db')}catch(e){Bus.emit('ev','Общее хранилище claude.ai недоступно: '+((e&&e.message)||e))}}
-  if(!db){await idbLoad();return}
-  SCDB=db;await new Promise(ok=>{const to=setTimeout(()=>{scnSay('Общее хранилище не отвечает');ok()},10000);
-    SCDB.collection('scenarios').onSnapshot(sn=>{clearTimeout(to);Promise.resolve(scnLoad(sn)).then(ok,ok)},e=>{clearTimeout(to);SCDB=null;SCC=null;scnSay('Общее хранилище недоступно: '+((e&&e.code)||'ошибка'));ok()})})}
+  await idbLoad();if(!(ENV.claude&&ENV.claude.use))return;
+  setTimeout(()=>{if(!Helper.list().some(h=>h.st&&h.st.paired))scnSay('Внутри Claude сохранения хранятся только на ваших устройствах: без подключённого помощника они остаются только в этом браузере, а если браузер не даёт артефакту своего хранилища — пропадают при закрытии')},8000);
+  let db=null;try{db=await ENV.claude.use('db')}catch(e){return}if(!db)return;
+  let old=[];try{old=await Promise.race([migRead(db),new Promise((y,n)=>setTimeout(()=>n(new Error('не отвечает')),15000))])}catch(e){return}if(!old.length)return;
+  const have=scnList();for(const it of old)if(!have.some(x=>x.id===it.id))await scnSaveItem(it);MIG={db,ids:old.map(x=>x.id)};Bus.emit('scn',{})}
 let SC_INIT=null;const scnInitOnce=()=>SC_INIT||(SC_INIT=scnInit());/* один раз: повторный вызов ждёт тот же список */
-const scnInClaude=()=>!!SCDB;
+const scnInClaude=()=>false;/* хранилища claude.ai нет (запрос 56, решение 2) */
 /* перечитать одно сохранение из хранилища браузера: его писала фоновая часть (запрос 30, решение 22) */
-async function scnReload(id){if(!SCC||SCDB||Persist.srv)return;const it=await sReq('scn','readonly',x=>x.get(id));const i=SCC.findIndex(x=>x.id===id);
+async function scnReload(id){if(!SCC||Persist.srv)return;const it=await sReq('scn','readonly',x=>x.get(id));const i=SCC.findIndex(x=>x.id===id);
   if(it){it.data=Schema.migrate(it.data);if(i>=0)SCC[i]=it;else SCC.push(it)}else if(i>=0)SCC.splice(i,1);Bus.emit('scn',{})}
-return {KEY:SKEY,save:scnSaveItem,add:scnAdd,del:scnDelete,list:scnList,init:scnInitOnce,inClaude:scnInClaude,reload:scnReload};
+return {KEY:SKEY,save:scnSaveItem,add:scnAdd,del:scnDelete,list:scnList,init:scnInitOnce,inClaude:scnInClaude,reload:scnReload,migDone,mig:()=>!!MIG};
 })();
 const Scenario=(()=>{
 /* ---------- Scenario (приложение): сценарий как данные программы — что в него входит, запись изменений в открытый сценарий, загрузка ---------- */
@@ -3553,13 +3560,22 @@ async function syncTick(){if(SY_BUSY||!Store.ready())return;SY_BUSY=true;
       for(const x of (j&&j.items)||[]){if(!x||!x.id)continue;if(x.id!==me){let d=null;try{d=JSON.parse(x.data)}catch(e){}if(d){const r=await Backup.sync.apply(d,fonHas);set+=r.set}}hv[x.id]=x.ts}}
     set=Store.ready()&&cfgPull();/* настройки — в копиях сохранений; дописана копия открытого — в ключи браузера */
     if(set&&!SY_SAID){SY_SAID=true;Bus.emit('ev','С другого устройства пришли настройки (нейросети, ключи, MCP-серверы): они начнут действовать, когда страницу откроют заново')}
+    const mig=ScnStore.mig();/* перенос из claude.ai — запомнен до снимка: стирается только то, что в этом снимке (запрос 56, решение 2) */
     const s=JSON.stringify(Backup.sync.snap(scnCommon(),fonHas));if(s===SY_LAST){UN_N=false;unsCheck();return}const ts=Date.now();let ok=0;
-    for(const h of H){try{await Helper.call('/data/put',{id:me,ts,data:s},{dev:h.id});ok++}catch(e){}}
+    const keep=await Files.keep().catch(()=>[]);/* файлы, которые этот браузер держит (запрос 56, решение 1) */
+    let same=0;for(const h of H){try{const r=await Helper.call('/data/put',{id:me,ts,data:s,keep},{dev:h.id});ok++;if(r&&+r.ts===ts)same++}catch(e){}}
+    if(same&&mig)await ScnStore.migDone(s);/* помощник хранит снимок с прежними сохранениями claude.ai — там их можно стереть (запрос 56, решение 2) */
     if(ok){SY_LAST=s;Backup.sync.based();UN_N=false;unsCheck()}/* у помощников — эта версия: она общая (запрос 48) */}
   catch(e){}finally{SY_BUSY=false}}
 const soon=()=>{clearTimeout(SY_T);SY_T=setTimeout(syncTick,4000)};
 function syncStart(){Bus.on('helper',({paired})=>{if(paired)soon()});Bus.on('commit',soon);setInterval(syncTick,30000);soon()}
-return {saveAs:scnSaveAs,create:scnNew,apply:scnApply,common:scnCommon,merge:scnMerge,flush:scnFlush,keep:cfgKeep,pull:cfgPull,sync:{start:syncStart,tick:syncTick}};
+/* перед «Выходом» (запрос 56, решение 3): отдать помощникам последнее и сказать, что ещё не передано ни одному устройству */
+async function outState(){const H=Helper.list().filter(h=>h.st&&h.st.paired),L=ScnStore.list(),F=await Files.all().catch(()=>[]),r={helpers:H.length,scns:L.length,dialogs:L.reduce((n,x)=>n+((x.data&&Array.isArray(x.data.dialogs))?x.data.dialogs.length:0),0),files:F.length,data:false,nofiles:0};
+  if(!H.length){r.data=!!L.length;r.nofiles=F.length;return r}
+  await scnFlush().catch(()=>{});SY_LAST='';await syncTick();r.data=SY_LAST!==JSON.stringify(Backup.sync.snap(scnCommon(),fonHas));/* снимок не принят ни одним помощником */
+  await Files.keep().catch(()=>{});const have=new Set();for(const h of H){try{(await Helper.call('/files/has',{ids:F.map(x=>x.id)},{dev:h.id})).have.forEach(x=>have.add(x))}catch(e){}}
+  r.nofiles=F.filter(x=>!have.has(x.id)).length;return r}
+return {saveAs:scnSaveAs,create:scnNew,apply:scnApply,common:scnCommon,merge:scnMerge,flush:scnFlush,keep:cfgKeep,pull:cfgPull,outState,sync:{start:syncStart,tick:syncTick}};
 })();
 /* ---------- Export (адаптер): экспорт в агентную систему: AGENTS.md (общие правила), скилл (Agent Skills, SKILL.md) на каждого агента,
    субагенты Claude, таблицы. Понимают Claude Code, Codex, Cursor, Copilot, Gemini CLI и другие ---------- */

@@ -42,11 +42,12 @@ const argv = process.argv.slice(2);
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 29;
+const VERSION = 30;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
-  {v: 29, date: '2026-12-24', items: ['Обновления проверяются только по кнопке «Проверить обновление» вверху окна: помощник, движок DMM и приложение DMM Helper (сборки 8 и новее) — без проверок по времени.', 'Строка о работе без открытой страницы DMM — только когда помощник правда не сможет её продолжить, с причиной и тем, что нажать.', 'Работу агентов и начатый ход Ассистента помощник продолжает, когда страницу DMM закрыли, как бы её ни открыли: по ссылке, артефактом в Claude или файлом.', 'Снимки виджетов для «Виджета DMM» на экране телефона (DMM Helper сборки 8).']},
+  {v: 30, date: '2026-12-25', items: ['Интерфейс хранится на этом устройстве: кнопка «Открыть интерфейс» вверху окна открывает его по адресу 127.0.0.1, он работает и без интернета.', 'Копий интерфейса у помощника больше нет: помощник сам скачивает из Helpers код обработки и библиотеки и ведёт работу без открытой страницы — в своём браузере (картинки, PDF), а если браузер не открывается — без него.', 'Файлы сохранений копируются на все устройства сети, большие — частями; помощники файлы сами не удаляют.', 'На телефоне одна версия — «DMM Helper, версия N», и одна кнопка «Проверить обновление» обновляет всё; новую версию приложения телефон ставит после «Обновить».', 'Интерфейс в DMM Helper открывается в браузере телефона.', 'Новая версия DMM Helper: одна версия вместо версии помощника и сборки приложения.']},
+  {v: 29, date: '2026-12-24', items: ['Обновления проверяются только по кнопке «Проверить обновление» вверху окна: помощник, движок DMM и приложение DMM Helper (сборки 8 и новее) — без проверок по времени.', 'Строка о работе без открытой страницы DMM — только когда помощник правда не сможет её продолжить, с причиной и тем, что нажать.', 'Работу агентов и начатый ход Ассистента помощник продолжает, когда страницу DMM закрыли, как бы её ни открыли: по ссылке, артефактом в Claude или файлом.', 'Снимки виджетов для «Виджета DMM» на экране телефона (DMM Helper сборки 8).', '«Виджет DMM» в списке виджетов телефона: ставится на рабочий стол, при установке выбираете, какой виджет из интерфейса DMM показать; нажатие открывает его в интерфейсе.', 'Новые сборки DMM Helper — только по кнопке «Проверить обновление» в окне помощника, без проверок по времени.']},
   {v: 28, date: '2026-12-24', items: ['Вверху окна помощника — версия помощника и сборка приложения DMM Helper.', 'Помощник проверяет свою новую версию раз в минуту, а не раз в 6 часов (файл скачивается, только если он изменился); новую сборку DMM Helper — тоже раз в минуту и пишет о ней в окне.', 'Кнопка «Проверить обновление»: проверяет сразу; новая версия есть — помощник обновляется сразу или пишет, какую работу ждёт; на телефоне заодно проверяется новая сборка DMM Helper.']},
   {v: 27, date: '2026-12-24', items: ['Работу сохранений без открытой вкладки помощник ведёт движком DMM из Helpers — отдельной программой, без браузера; на телефоне тоже.', 'Движку закрыты адреса этого устройства, частные и служебные адреса сетей (в том числе домашней), кроме адресов ваших нейросетей и MCP-серверов.', 'Браузер для агентов на телефоне снова ставится: репозиторий Termux сменил вид списка пакетов («в InRelease нет …Packages.xz»).', 'Кнопка «Поставить сейчас» в разделе «Браузер для агентов» — не ждать следующей попытки через 30 минут.', 'Вместо «Страница по таймеру сама не откроется» — понятная строка: таймеры при закрытой странице срабатывают, когда работа сохранения идёт на этом помощнике («Где идёт работа»); тогда строки нет.']},
   {v: 26, date: '2026-12-22', items: ['Разделы окна помощника сворачиваются (на телефоне свёрнуты, «Нейросети» открыты, пока вход не сделан).', 'Раздел «Разрешения»: что помощнику можно делать по просьбе агентов — переключатель «Можно / Нельзя» у каждой возможности; на телефоне с DMM Helper сборки 6 — камера, микрофон, местоположение, датчики, Bluetooth, Wi‑Fi, контакты, календарь, СМС, звонки и другие, с разрешением Android по кнопке.', 'Команды, свои инструменты и нейросети больше не получают ключ службы DMM Helper; окно помощника в DMM Helper открывается только в самом приложении.']},
@@ -151,8 +152,8 @@ const PAGE = (d, lim) => `<!doctype html><html lang="ru"><head><meta charset="ut
 <style>:root{color-scheme:light dark;--bg:#f6f5f2;--fg:#1d1d1b;--card:#fff;--line:#d9d6cf;--acc:#c2410c}@media(prefers-color-scheme:dark){:root{--bg:#1b1a18;--fg:#eceae4;--card:#262522;--line:#3a3833;--acc:#fb923c}}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:24px 16px}main{max-width:720px;margin:0 auto;overflow-wrap:anywhere}h1{font-size:20px;margin:0 0 4px}
 .c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:8px;font-size:13px}
-button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}details.c>summary{cursor:pointer;list-style:none}details.c>summary::-webkit-details-marker{display:none}details.c>summary::before{content:'▸ ';opacity:.6}details.c[open]>summary::before{content:'▾ '}details.c[open]>summary{margin-bottom:6px}.pr{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.pr .t input{width:auto}</style></head>
-<body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m" id="ver">Помощник: версия ${VERSION}${DMMAPP ? ' · приложение DMM Helper: сборка ' + APKV : ''} <button id="upn" onclick="this.disabled=true;document.getElementById('ups').textContent='Проверяю…';post('/updnow',{}).then(r=>{document.getElementById('ups').textContent=(r.st||r.error||'')+' Проверено в '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'.'}).catch(()=>{document.getElementById('ups').textContent='Помощник перезапускается — окно откроется заново.'}).finally(()=>{this.disabled=false})">Проверить обновление</button> <span id="ups"></span></div><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
+button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}a.btn{display:inline-block;font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}details.c>summary{cursor:pointer;list-style:none}details.c>summary::-webkit-details-marker{display:none}details.c>summary::before{content:'▸ ';opacity:.6}details.c[open]>summary::before{content:'▾ '}details.c[open]>summary{margin-bottom:6px}.pr{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.pr .t input{width:auto}</style></head>
+<body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m" id="ver">${DMMAPP ? 'DMM Helper, версия ' : 'Помощник: версия '}${VERSION} <a class="btn" id="opi" href="http://127.0.0.1:${PORT}/" target="_blank" rel="noopener">Открыть интерфейс</a> <button id="upn" onclick="this.disabled=true;document.getElementById('ups').textContent='Проверяю…';post('/updnow',{}).then(r=>{document.getElementById('ups').textContent=(r.st||r.error||'')+' Проверено в '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'.'}).catch(()=>{document.getElementById('ups').textContent='Помощник перезапускается — окно откроется заново.'}).finally(()=>{this.disabled=false})">Проверить обновление</button> <span id="ups"></span></div><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
 <div id="up"></div><div id="nh"></div><div id="l"></div>
 <details class="c" data-s="ai"><summary><b>Нейросети</b></summary><div class="m">По подписке — программа, в которую вы вошли на этом устройстве; по ключу API — запросы шлёт сам помощник, каждый оплачивается у сервиса. Ключи хранятся только на этом устройстве.</div><div id="ai"></div>
 <div class="f"><b>Другой сервис</b><input id="xn" placeholder="Название, например OpenRouter"><input id="xu" placeholder="Адрес API, например https://openrouter.ai/api/v1"><select id="xf"><option value="openai">Формат API как у OpenAI</option><option value="anthropic">Формат API как у Claude</option></select><input id="xk" type="password" autocomplete="off" placeholder="Ключ API"><button id="xa" class="y">Добавить</button><span class="m" id="xe"></span></div></details>
@@ -163,12 +164,12 @@ button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--li
 <details class="c" data-s="md"><summary><b>Подтверждения</b></summary><div id="md"></div></details>
 <details class="c" data-s="tools"><summary><b>Свои инструменты</b></summary><div id="tl"></div><div class="f"><input id="tn" placeholder="Название"><input id="td" placeholder="Описание — что делает"><input id="tf" placeholder="Папка, например /home/me/tools/report"><input id="tm" placeholder="Главный файл, например main.py"><button id="ta" class="y">Добавить</button> <span class="m" id="te"></span></div></details>
 ${lim.length ? '<details class="c" data-s="lim"><summary><b>Ограничения на этом устройстве</b></summary><ul>' + lim.map(x => '<li>' + esc(x).replace(/--[a-z-]+/g, '<code>$&</code>') + '</li>').join('') + '</ul></details>' : ''}</main>
-<script>const K=${WINS ? "(()=>{try{const x=new XMLHttpRequest();x.open('GET','/k',false);x.setRequestHeader('x-dmm-win',window.DMMWin?DMMWin.secret():'');x.send();return JSON.parse(x.responseText).key||''}catch(e){return ''}})()" : JSON.stringify(KEY)},PH=${JSON.stringify(!!TERMUX)},RN=${JSON.stringify(BOOT)};setInterval(async()=>{try{const j=await (await fetch('/boot',{cache:'no-store'})).json();if(j.run&&j.run!==RN)location.reload()}catch(e){}},3000);/* помощник перезапустился — новый ключ (запрос 51) */const l=document.getElementById('l');
+<script>const K=${WINS ? "(()=>{try{const x=new XMLHttpRequest();x.open('GET','/k',false);x.setRequestHeader('x-dmm-win',window.DMMWin?DMMWin.secret():'');x.send();return JSON.parse(x.responseText).key||''}catch(e){return ''}})()" : JSON.stringify(KEY)},PH=${JSON.stringify(!!TERMUX)},AP=${JSON.stringify(!!DMMAPP)},RN=${JSON.stringify(BOOT)};setInterval(async()=>{try{const j=await (await fetch('/boot',{cache:'no-store'})).json();if(j.run&&j.run!==RN)location.reload()}catch(e){}},3000);/* помощник перезапустился — новый ключ (запрос 51) */const l=document.getElementById('l');
 let ln='',LU='';function upd(j){const s=JSON.stringify([j.upd,j.apkNew]);if(s===LU)return;LU=s;const u=document.getElementById('up');u.textContent='';
 const box=(t,L,btn)=>{const c=document.createElement('div');c.className='c';const b=document.createElement('b');b.textContent=t;c.append(b);
   L.forEach(x=>{const h=document.createElement('div');h.className='m';h.textContent='Версия '+x.v+(x.date?' · '+x.date:'');const ul=document.createElement('ul');(x.items||[]).forEach(i=>{const li=document.createElement('li');li.textContent=i;ul.append(li)});c.append(h,ul)});if(btn)c.append(btn);u.append(c)};
-if(j.upd){const b=document.createElement('button');b.className='y';b.textContent='Понятно';b.onclick=async()=>{await fetch('/seen',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K})});LU='';cd()};box('Помощник обновлён: версия '+j.upd.to,j.upd.items,b)}
-if(j.apkNew)box('Вышла сборка DMM Helper '+j.apkNew.vc+' (у вас '+j.apkNew.have+'): DMM Helper предложит её поставить',j.apkNew.items)}
+if(j.upd){const b=document.createElement('button');b.className='y';b.textContent='Понятно';b.onclick=async()=>{await fetch('/seen',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K})});LU='';cd()};box((AP?'DMM Helper обновлён: версия ':'Помощник обновлён: версия ')+j.upd.to,j.upd.items,b)}
+if(j.apkNew)box('Новая версия DMM Helper: телефон спросит «Обновить» — нажмите его',j.apkNew.items)}
 async function cd(){try{const j=await (await fetch('/code?key='+K)).json();upd(j);document.getElementById('c').textContent=j.lock?'подождите минуту':j.code||'—';
 if(j.nfy!==NF){NF=j.nfy;nh()}document.getElementById('t').textContent=j.code&&!j.lock?'ещё '+Math.ceil(j.left/60)+' мин':'';const n=j.net,s=JSON.stringify(n);if(s===ln)return;ln=s;const a=document.getElementById('a');a.textContent='';
 if(n.url){const b=document.createElement('b'),c=document.createElement('b');b.textContent=n.use?n.own:n.url;c.textContent=n.mcp;a.append('Адрес для страницы: ',b,document.createElement('br'));if(n.use){const f=document.createElement('span');f.className='m';f.textContent='Адрес Cloudflare: '+n.url;a.append(f,document.createElement('br'))}a.append('Коннектор claude.ai: ',c,document.createElement('br'),n.chk==='ok'?'Проверка из интернета: адрес работает':n.chk?'Проверка из интернета: '+n.chk+' — страница и коннектор claude.ai сюда не дойдут':'Проверка из интернета: идёт…')}else a.append(n.msg);
@@ -507,6 +508,9 @@ const ownHost = () => { try { return cfg.own ? new URL(cfg.own).hostname.toLower
 const netVia = req => { const hs = [req.headers.host, req.headers['x-forwarded-host']].map(h => String(h || '').split(':')[0].toLowerCase()), o = ownHost();
   return NET.host && hs.includes(NET.host) ? NET.url : o && hs.includes(o) ? cfg.own : ''; };
 const viaNet = req => !!netVia(req);
+// запрос с этого же устройства на 127.0.0.1 (запрос 55, решение 1): страница, сохранённая браузером с адреса своего помощника на этом устройстве; не через туннель и не через пересылку
+const LOCO = /^http:\/\/(127\.0\.0\.1|localhost):\d{2,5}$/; // адрес такой страницы — одинаков на всех устройствах, пускает только токен
+const viaLoc = req => { const a = String((req.socket && req.socket.remoteAddress) || ''); return /^(127\.0\.0\.1|localhost):\d+$/.test(String(req.headers.host || '')) && !req.headers['x-forwarded-host'] && !req.headers['x-forwarded-for'] && !req.headers['cf-connecting-ip'] && !req.headers['cf-ray'] && /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(a); };
 
 // ---------- локальные MCP-серверы (stdio, JSON-RPC построчно)
 const mcps = new Map();
@@ -574,7 +578,7 @@ const send = (res, code, body, type = 'application/json; charset=utf-8') => { re
 const body = req => new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > 30e6) { bad(new Error('слишком большой запрос')); req.destroy(); } else ch.push(c); });
   req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (e) { bad(new Error('нужен JSON')); } }); req.on('error', bad); });
 const H = {};
-H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), page: pgVer, engine: ENG ? {v: ENG.v, schema: ENG.schema, off: !engOk()} : null, srv: await srvCan(), jobs: true, net: {id: cfg.net.id, on: netOn()}, perm: Object.fromEntries(PERM_BASE.map(x => [x.id, permOn(x.id)])), hw: hwOn() ? (await permItems()).filter(x => PERM_HW.includes(x) && permOn(x.id)).map(x => x.id) : undefined},
+H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), engine: ENG ? {v: ENG.v, schema: ENG.schema, off: !engOk()} : null, srv: await srvCan(), jobs: true, net: {id: cfg.net.id, on: netOn()}, perm: Object.fromEntries(PERM_BASE.map(x => [x.id, permOn(x.id)])), hw: hwOn() ? (await permItems()).filter(x => PERM_HW.includes(x) && permOn(x.id)).map(x => x.id) : undefined},
   await DEVP, {url: NET.url, limits: await limNow()});
 H['/load'] = async () => { want = Date.now(); if (!LD.at) { await tick(); await new Promise(r => setTimeout(r, 700)); await tick(); } return LD; };
 H['/fetch'] = async (b, o) => {
@@ -2416,7 +2420,7 @@ async function netDevs() {
   return [me].concat(Object.entries(cfg.net.peers || {}).map(([id, p]) => ({id, name: p.name, url: p.own || p.url, cf: p.url, via: VIA[id] || '', online: Date.now() - (SEEN[id] || 0) < 45000})));
 }
 async function netMsg() { return JSON.stringify({id: cfg.net.id, name: await myName(), url: NET.url, at: netAt(), ts: Date.now(), own: isRelay() ? '' : cfg.own || '', lan: lanUrls(),
-  peers: Object.entries(cfg.net.peers || {}).map(([id, p]) => ({id, name: p.name, url: p.url, at: p.at, own: p.own || '', lan: p.lan || []})), gone: cfg.net.gone || {}, dv: dataDv()}); }
+  peers: Object.entries(cfg.net.peers || {}).map(([id, p]) => ({id, name: p.name, url: p.url, at: p.at, own: p.own || '', lan: p.lan || []})), gone: cfg.net.gone || {}, dv: dataDv(), fv: Object.keys(FILES)}); }
 // сообщение устройства сети {m, s}: подпись ключом сети и время (±2 мин); верное — адреса в свой список; direct — от самого устройства (оно в сети)
 function netGot(j, direct) {
   if (!netOn() || !j || typeof j.m !== 'string' || !same(j.s, hm(cfg.net.key, 'peer|' + j.m))) return null;
@@ -2435,9 +2439,9 @@ function netGot(j, direct) {
   if (ch) saveCfg();
   return m;
 }
-async function netPost(url, pth, b) {
+async function netPost(url, pth, b, ms) {
   if (!okNet(url)) throw new Error('нужен интернет-адрес устройства https://…');
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000);
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 15000);
   try { const r = await fetch(url + pth, {method: 'POST', headers: {'content-type': 'application/json', 'x-dmm-relay': '1'}, body: JSON.stringify(b), signal: ac.signal, redirect: 'manual'});
     return await r.json().catch(() => ({error: 'устройство ' + url + ' ответило ' + r.status})); }
   catch (e) { throw new Error('нет связи с ' + url); } finally { clearTimeout(t); }
@@ -2456,15 +2460,15 @@ const lanEnc = o => { const iv = crypto.randomBytes(12), c = crypto.createCipher
   return {e: Buffer.concat([iv, c.getAuthTag(), d]).toString('base64')}; };
 const lanDec = j => { try { const b = Buffer.from(String(j && j.e || ''), 'base64'); if (b.length < 29) return null;
   const c = crypto.createDecipheriv('aes-256-gcm', lanKey(), b.subarray(0, 12)); c.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([c.update(b.subarray(28)), c.final()]).toString()); } catch (e) { return null; } };
-async function lanPost(url, pth, b) {
+async function lanPost(url, pth, b, ms) {
   if (!okLan(url)) throw new Error('не адрес домашней сети');
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 4000);
   try { const r = await fetch(url + '/lan', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(lanEnc({p: pth, b})), signal: ac.signal, redirect: 'manual'});
     const j = lanDec(await r.json()); if (!j) throw new Error('неверный ответ'); return j; }
   catch (e) { throw new Error('нет связи с ' + url); } finally { clearTimeout(t); }
 }
 // приём в домашней сети: только сообщения устройств сети, ответ — зашифрованный; не расшифровалось — как неверный пароль
-const LAN_P = ['/net/peer', '/net/data', '/net/data/get', '/net/srv'];
+const LAN_P = ['/net/peer', '/net/data', '/net/data/get', '/net/srv', '/net/file/get'];
 function lanStart() {
   if (NOLAN || lanSrv || !netOn()) return;
   const srv = lanSrv = http.createServer(async (req, res) => {
@@ -2480,15 +2484,15 @@ function lanStart() {
 }
 const lanStop = () => { if (lanSrv) { lanSrv.close(); lanSrv = null; lanUp = false; } };
 // сообщение устройству сети: адреса по порядку — домашняя сеть, свой постоянный, Cloudflare; через какой ответило — в VIA (видно странице)
-async function netPeer(id, p, pth, b) {
+async function netPeer(id, p, pth, b, ms) { // ms — сколько ждать ответа (части файлов — дольше)
   const tries = (p.lan || []).map(u => ['lan', u]).concat(p.own ? [['own', p.own]] : [], [['cf', p.url]]); let err;
-  for (const [k, u] of tries) { try { const j = k === 'lan' ? await lanPost(u, pth, b) : await netPost(u, pth, b); VIA[id] = k; return j; } catch (e) { err = e; } }
+  for (const [k, u] of tries) { try { const j = k === 'lan' ? await lanPost(u, pth, b, ms) : await netPost(u, pth, b, ms); VIA[id] = k; return j; } catch (e) { err = e; } }
   throw err || new Error('нет адреса');
 }
 async function netTalk() {
   if (!netOn() || !(NET.url || cfg.own || lanUp)) return;
   const m = await netMsg(), b = {m, s: hm(cfg.net.key, 'peer|' + m)};
-  await Promise.all(Object.entries(cfg.net.peers || {}).map(([id, p]) => netPeer(id, p, '/net/peer', b).then(j => { const m = netGot(j, true); if (m) dataSync(id, p, m.dv); }, () => {})));
+  await Promise.all(Object.entries(cfg.net.peers || {}).map(([id, p]) => netPeer(id, p, '/net/peer', b).then(j => { const m = netGot(j, true); if (m) { dataSync(id, p, m.dv); fileSync(id, p, m.fv); } }, () => {})));
 }
 setInterval(netTalk, 15000).unref();
 // запросы без подключения страницы: вход по паролю, соль сети (для «Добавить в сеть»), сообщения устройств
@@ -2506,12 +2510,14 @@ async function netApi(pth, b, o) {
     const m = await netMsg(); return [200, {m, s: hm(cfg.net.key, 'peer|' + m)}];
   }
   if (pth === '/net/data') { const m = dataOpen(b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
-    for (const x of m.items || []) dataKeep(x.id, x.ts, x.data); return [200, {ok: true}]; }
+    for (const x of m.items || []) dataKeep(x.id, x.ts, x.data, x.keep); return [200, {ok: true}]; }
   if (pth === '/net/srv') { const m = srvOpen('srv', b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
     if (m.k === 'beat') { const s = SRV.get(String(m.id)); if (s) s.beats[String(m.by)] = Date.now(); } else if (m.k === 'ask') { const s = SRV.get(String(m.id)); if (s && s.data) srvShare(s); } else if (m.k === 'copy' && m.b) await srvPut(m.b, m.o, m.b.by ? String(m.b.by) : 'dev:' + m.from);
     return [200, {ok: true}]; }
+  if (pth === '/net/file/get') { const m = dataOpen(b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; } const x = (m.items || [])[0] || {};
+    try { return [200, dataPack([await fileRead(fId(x.id), +x.part || 0)])]; } catch (e) { return [404, {error: String(e.message)}]; } }
   if (pth === '/net/data/get') { const m = dataOpen(b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
-    return [200, dataPack((m.items || []).map(String).filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data})))]; }
+    return [200, dataPack((m.items || []).map(String).filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data, keep: DATA[k].keep || []})))]; }
   return null;
 }
 H['/net'] = async () => ({on: netOn(), id: cfg.net.id, devices: netOn() ? await netDevs() : []});
@@ -2524,11 +2530,11 @@ let dataT = 0; const dataSave = () => { clearTimeout(dataT); dataT = setTimeout(
 const dataId = v => { v = String(v || ''); if (!/^b[0-9a-z]{6,40}$/.test(v)) throw new Error('неверное имя браузера'); return v; };
 const dataDv = () => Object.fromEntries(Object.entries(DATA).map(([k, x]) => [k, x.ts]));
 // снимок новее своего — сохранить; true — сохранён
-function dataKeep(id, ts, data) {
+function dataKeep(id, ts, data, keep) { // keep — id файлов, которые браузер держит вне снимка (сохранения с работой в фоне, черновики; запрос 56, решение 1)
   try { id = dataId(id); } catch (e) { return false; }
   ts = +ts || 0; data = String(data || ''); if (!ts || data.length > DATA_MAX || ts > Date.now() + 120000) return false;
   if (DATA[id] && DATA[id].ts >= ts) return false;
-  DATA[id] = {ts, data};
+  DATA[id] = {ts, data, keep: (Array.isArray(keep) ? keep : []).map(String).filter(k => /^f[0-9a-z]{6,24}$/.test(k)).slice(0, 20000)};
   const ks = Object.keys(DATA).sort((x, y) => DATA[y].ts - DATA[x].ts); ks.slice(100).forEach(k => { delete DATA[k]; }); // браузеров больше 100 — старые снимки убираются
   dataSave(); return true;
 }
@@ -2538,21 +2544,64 @@ function dataOpen(j) {
   let m; try { m = JSON.parse(j.m); } catch (e) { return null; }
   return Math.abs(Date.now() - +m.ts) > 120000 || m.from === cfg.net.id ? null : m;
 }
-const dataSend = (id, p, ids) => netPeer(id, p, '/net/data', dataPack(ids.filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data})))).catch(() => {});
+const dataSend = (id, p, ids) => netPeer(id, p, '/net/data', dataPack(ids.filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data, keep: DATA[k].keep || []})))).catch(() => {});
 // обмен адресами принёс dv устройства: у кого новее — тот и отдаёт
 async function dataSync(pid, p, dv) {
   if (!netOn() || !dv || typeof dv !== 'object') return;
   const mine = Object.keys(DATA).filter(k => !(+dv[k] >= DATA[k].ts)), want = Object.keys(dv).filter(k => /^b[0-9a-z]{6,40}$/.test(k) && +dv[k] > ((DATA[k] || {}).ts || 0));
   if (mine.length) await dataSend(pid, p, mine);
-  if (want.length) { const r = dataOpen(await netPeer(pid, p, '/net/data/get', dataPack(want)).catch(() => null)); if (r) for (const x of r.items || []) dataKeep(x.id, x.ts, x.data); }
+  if (want.length) { const r = dataOpen(await netPeer(pid, p, '/net/data/get', dataPack(want)).catch(() => null)); if (r) for (const x of r.items || []) dataKeep(x.id, x.ts, x.data, x.keep); }
 }
 H['/data/put'] = async b => {
-  const id = dataId(b.id), ok = dataKeep(id, b.ts, b.data);
+  const id = dataId(b.id), ok = dataKeep(id, b.ts, b.data, b.keep);
   if (ok && netOn()) Object.entries(cfg.net.peers || {}).forEach(([k, p]) => dataSend(k, p, [id]));
   return {ok, ts: (DATA[id] || {}).ts || 0};
 };
 H['/data/get'] = async b => { const have = b.have && typeof b.have === 'object' ? b.have : {};
   return {items: Object.entries(DATA).filter(([k, x]) => x.ts > (+have[k] || 0)).map(([k, x]) => ({id: k, ts: x.ts, data: x.data}))}; };
+// ---------- файлы сохранений на всех устройствах сети (запрос 56, решение 1): страница кладёт помощнику файлы, которых у него нет (частями по 8 МБ),
+// помощник собирает файл, сверяет sha256 и хранит в своей папке (только для владельца); устройства сети забирают друг у друга файлы, которых у них нет (fv в обмене адресами);
+// страница и движок берут файл, которого у них нет, у помощника. Удаляется файл, который не упомянут ни в одном снимке браузеров и ни в одной копии работы, когда снимок
+// браузера, положившего его, новее файла (моё решение: без этого снимка не видно, есть ли файл в его сохранениях); удалённые не забираются у других устройств 30 дней
+const FILE_DIR = path.join(os.homedir(), '.agents-helper-files'), FPART = 8 * 1048576, FMAX = 2e9;
+const fId = v => { v = String(v || ''); if (!/^f[0-9a-z]{6,24}$/.test(v)) throw new Error('неверный id файла'); return v; };
+let FILES = {}, FGONE = {}; try { const j = JSON.parse(await fs.readFile(path.join(FILE_DIR, 'index.json'), 'utf8')) || {}; FILES = j.files || {}; FGONE = j.gone || {}; } catch (e) {}
+let fileT = 0; const fileSave = () => { clearTimeout(fileT); fileT = setTimeout(() => fs.mkdir(FILE_DIR, {recursive: true, mode: 0o700}).then(() => fs.writeFile(path.join(FILE_DIR, 'index.json'), JSON.stringify({files: FILES, gone: FGONE}), {mode: 0o600})).catch(() => {}), 300); };
+const fParts = n => Math.max(1, Math.ceil(n / FPART));
+const fMeta = b => { const m = {id: fId(b.id), name: String(b.name || 'файл').slice(0, 300), type: String(b.type || 'application/octet-stream').slice(0, 200), size: +b.size, sha256: String(b.sha256 || ''), by: /^b[0-9a-z]{6,40}$/.test(String(b.by || '')) ? String(b.by) : '', time: +b.time || Date.now()};
+  if (!(m.size >= 0 && m.size <= FMAX) || !/^[0-9a-f]{64}$/.test(m.sha256)) throw new Error('файл: неверный размер или sha256'); return m; };
+// часть i файла m (байты d); все части есть — собрать, сверить sha256; true — файл готов
+async function fileAdd(m, i, d) { const n = fParts(m.size); if (!(i >= 0 && i < n) || d.length !== (i < n - 1 ? FPART : m.size - FPART * (n - 1))) throw new Error('часть файла не того размера');
+  await fs.mkdir(FILE_DIR, {recursive: true, mode: 0o700}); await fs.writeFile(path.join(FILE_DIR, m.id + '.p' + i), d, {mode: 0o600});
+  for (let k = 0; k < n; k++) if (!(await exists(path.join(FILE_DIR, m.id + '.p' + k)))) return false;
+  const h = crypto.createHash('sha256'), t = path.join(FILE_DIR, m.id + '.new'); await fs.writeFile(t, Buffer.alloc(0), {mode: 0o600});
+  for (let k = 0; k < n; k++) { const b = await fs.readFile(path.join(FILE_DIR, m.id + '.p' + k)); h.update(b); await fs.appendFile(t, b); }
+  for (let k = 0; k < n; k++) await fs.rm(path.join(FILE_DIR, m.id + '.p' + k), {force: true});
+  if (h.digest('hex') !== m.sha256) { await fs.rm(t, {force: true}); throw new Error('файл «' + m.name + '» не сошёлся по sha256 — не взят'); }
+  await fs.rename(t, path.join(FILE_DIR, m.id)); FILES[m.id] = Object.assign({}, m, {t: Date.now()}); delete FGONE[m.id]; fileSave(); return true; }
+async function fileRead(id, i) { const m = FILES[id]; if (!m) throw new Error('нет файла ' + id); const n = fParts(m.size); if (!(i >= 0 && i < n)) throw new Error('нет такой части');
+  const fh = await fs.open(path.join(FILE_DIR, id), 'r'); try { const b = Buffer.alloc(i < n - 1 ? FPART : m.size - FPART * (n - 1)); await fh.read(b, 0, b.length, i * FPART);
+    return {id, name: m.name, type: m.type, size: m.size, sha256: m.sha256, by: m.by, time: m.time, parts: n, part: i, data: b.toString('base64')}; } finally { await fh.close(); } }
+H['/files/has'] = async b => ({have: (Array.isArray(b.ids) ? b.ids : []).map(String).filter(k => FILES[k])});
+H['/files/put'] = async b => { const m = fMeta(b); if (FILES[m.id]) return {ok: true, done: true};
+  const done = await fileAdd(m, Math.floor(+b.part || 0), Buffer.from(String(b.data || ''), 'base64')); return {ok: true, done}; };
+H['/files/get'] = async b => { const id = fId(b.id); if (!FILES[id]) return {none: true}; return fileRead(id, Math.floor(+b.part || 0)); };
+// у устройства сети есть файлы, которых нет здесь, — забрать (по одному, частями)
+let FSY = false;
+async function fileSync(pid, p, fv) { if (FSY || !netOn() || !Array.isArray(fv)) return; const want = fv.map(String).filter(k => /^f[0-9a-z]{6,24}$/.test(k) && !FILES[k] && !FGONE[k]).slice(0, 20); if (!want.length) return;
+  FSY = true; try { for (const id of want) { let n = 1;
+      for (let i = 0; i < n; i++) { const r = dataOpen(await netPeer(pid, p, '/net/file/get', dataPack([{id, part: i}]), 120000).catch(() => null)), x = r && (r.items || [])[0]; if (!x || x.id !== id) break;
+        n = +x.parts || 1; const m = fMeta(x); if (await fileAdd(m, i, Buffer.from(String(x.data || ''), 'base64')).catch(() => null) === null) break; } } }
+  finally { FSY = false; } }
+// файлы, которых нет ни в одном сохранении, — удалить
+async function fileGc() { const txt = Object.values(DATA).map(x => x.data + '\n' + (x.keep || []).join(' ')).concat([...SRV.values()].map(x => JSON.stringify(x.data || {}))).join('\n'), now = Date.now();
+  for (const [id, m] of Object.entries(FILES)) { const snap = m.by && DATA[m.by]; if (txt.includes(id) || !snap || snap.ts < (+m.time || now) + FKEEP) continue; // время снимка и файла — по часам одного браузера
+    delete FILES[id]; FGONE[id] = now; await fs.rm(path.join(FILE_DIR, id), {force: true}); console.log('Файл «' + m.name + '» удалён: его нет ни в одном сохранении'); }
+  for (const [id, t] of Object.entries(FGONE)) if (now - t > 30 * 864e5) delete FGONE[id]; fileSave();
+  for (const f of await fs.readdir(FILE_DIR).catch(() => [])) if (/\.(p\d+|new)$/.test(f)) { const st = await fs.stat(path.join(FILE_DIR, f)).catch(() => null); if (st && now - st.mtimeMs > 864e5) await fs.rm(path.join(FILE_DIR, f), {force: true}); } } // недокачанные части — через сутки
+const FKEEP = process.env.DMM_SRV_FAST ? 0 : 864e5; // файл моложе суток не удаляется: его могли прикрепить к ещё не отправленному сообщению (моё решение)
+function fileGcStart() { setInterval(() => { fileGc().catch(() => {}); }, process.env.DMM_SRV_FAST ? 5000 : 600000).unref(); } // раз в 10 минут (в тестах — 5 с)
+if (process.env.DMM_FILE_GC === '1') fileGcStart(); // удаления файлов в этом выпуске нет — вопрос пользователю (запрос 56, решение 1); включается только в тестах
 lanStart(); // в сети устройств — принимать их и из домашней сети
 H['/net/set'] = async (b, o) => {
   const p = String(b.password || ''); if (p.length < 8) throw new Error('пароль сети — не короче 8 знаков');
@@ -2611,7 +2660,7 @@ async function win(req, res, u, origin) {
     if (NOUPD || process.env.DMM_WORKER !== '1') return send(res, 200, {st: 'Обновление этого помощника выключено (запущен без самообновления).'});
     const e0 = ENG && ENG.sha256; const [, , ai] = await Promise.all([updCheck(true), engDl().catch(() => {}), aiUpdNow().catch(() => '')]); const eng = !ENG ? 'Движка DMM пока нет: не скачался.' : ENG.sha256 !== e0 ? 'Скачан новый движок DMM.' : '';
     let apk = ''; if (DMMAPP) { if (APKV >= 8) { try { const L = await axOpen(); try { apk = await L.cmd('upd'); } finally { L.end(); } } catch (e) { apk = 'не удалось проверить новую сборку DMM Helper: ' + e.message; } }
-      else { await apkCheck(); apk = APKN && APKN.vc > APKV ? 'есть новая сборка DMM Helper ' + APKN.vc + ': приложение предложит её поставить, когда в следующий раз запустится (или «Остановить» и «Запустить» внизу окна)' : 'новой сборки DMM Helper нет'; } }
+      else { await apkCheck(); apk = APKN && APKN.vc > APKV ? 'есть новая версия приложения DMM Helper: оно предложит её поставить, когда в следующий раз запустится (или «Остановить» и «Запустить» внизу окна)' : 'новой версии приложения DMM Helper нет'; } }
     return send(res, 200, {st: [UPD_ST, eng, ai, apk ? apk[0].toUpperCase() + apk.slice(1) + '.' : ''].filter(Boolean).join(' ')}); }
   if (u.pathname === '/brinstall' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
     if (!TXON) return send(res, 400, {error: 'на этом устройстве браузер ставится иначе'}); if (DMMAPP && APKV < 5) return send(res, 400, {error: 'нужен DMM Helper сборки 5 или новее'});
@@ -2716,10 +2765,7 @@ async function apiDo(pth, b, o, tok, post) {
 }
 // ---------- интерфейс DMM на помощнике (запрос 33, уточнение 18.12.2026 (4)): страница кладёт сюда свой код (agents.html и vendor — запрос 30, решение 17),
 // помощник отдаёт его по своему интернет-адресу: с незнакомого устройства интерфейс открывают прямо с помощника и входят в сеть паролем
-const PG_DIR = path.join(os.homedir(), '.agents-helper-page'), PG_CUR = path.join(PG_DIR, 'cur');
-const PG_OK = p => /^(agents\.html|vendor\/[\w.-]+\.js|vendor\/fonts\/[\w.-]+\.woff2)$/.test(p);
-const PG_TYPE = {html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', woff2: 'font/woff2'};
-let pgVer = ''; fs.readFile(path.join(PG_CUR, 'ver.txt'), 'utf8').then(v => { pgVer = v.trim(); }, () => {});
+const PG_DIR = path.join(os.homedir(), '.agents-helper-page');
 const pgFile = p => ['/', '/agents.html', '/dmm-sw.js', '/dmm-load.js', '/dmm-page.json'].includes(p) ? p : null;
 // интерфейс по адресу помощника (запрос 45, решение 1): помощник отдаёт только загрузчик, service worker и сведения о себе; сам интерфейс браузер скачивает из Helpers (PAGE_URL) и хранит у себя
 const PAGE_URL = process.env.DMM_PAGE_URL || 'https://raw.githubusercontent.com/onelinkservice/Helpers/main/page/';
@@ -2727,7 +2773,7 @@ const PG_RAW = (() => { const m = /^https:\/\/raw\.githubusercontent\.com\/([\w.
 async function pgSend(res, f) {
   if (f === '/dmm-page.json') { // без ключей и данных: id помощника в сети (не секрет), постоянный адрес, если он проверен, адрес папки интерфейса (решение 1); net — в сети устройств (решение 2)
     res.setHeader('Access-Control-Allow-Origin', '*');
-    return send(res, 200, {app: 'agents-helper', page: pgVer, net: netOn(), own: ownUse() && NET.ochk === 'ok' ? (() => { try { return new URL(cfg.own).origin; } catch (e) { return ''; } })() : '', pid: cfg.net.id, src: PAGE_URL}); }
+    return send(res, 200, {app: 'agents-helper', net: netOn(), own: ownUse() && NET.ochk === 'ok' ? (() => { try { return new URL(cfg.own).origin; } catch (e) { return ''; } })() : '', pid: cfg.net.id, src: PAGE_URL, url: ownUse() ? cfg.own : NET.url, cf: NET.url, port: PORT}); } // url — интернет-адрес помощника: страница на 127.0.0.1 входит по нему (запрос 55)
   const t = f === '/dmm-sw.js' ? [PG_SW, 'text/javascript; charset=utf-8'] : f === '/dmm-load.js' ? [PG_LOAD(), 'text/javascript; charset=utf-8'] : [PG_LOADER, 'text/html; charset=utf-8'];
   res.writeHead(200, {'content-type': t[1], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff'}); res.end(t[0]);
 }
@@ -2793,7 +2839,7 @@ o.onclick=async()=>{o.disabled=true;try{await DMM_LOAD.one();m.textContent='dmm.
 async function go(){r.hidden=true;
   if(!('serviceWorker' in navigator)||!window.caches||!window.isSecureContext){m.textContent='Этот браузер не сохраняет страницу с этого адреса. Можно скачать интерфейс одним файлом и открыть его.';o.hidden=false;return}
   try{const j=await (await fetch('/dmm-page.json',{cache:'no-store'})).json();
-    if(j.own&&new URL(j.own).origin!==location.origin){const k=await fetch(j.own+'/dmm-page.json',{cache:'no-store'}).then(x=>x.json()).catch(()=>null);if(k&&k.pid===j.pid){location.replace(new URL(j.own).origin+location.pathname+location.search+location.hash);return}}}catch(e){}
+    if(j.own&&new URL(j.own).origin!==location.origin&&!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)){/* на 127.0.0.1 — остаётся: страница хранится на этом устройстве (запрос 55) */const k=await fetch(j.own+'/dmm-page.json',{cache:'no-store'}).then(x=>x.json()).catch(()=>null);if(k&&k.pid===j.pid){location.replace(new URL(j.own).origin+location.pathname+location.search+location.hash);return}}}catch(e){}
   try{await navigator.serviceWorker.register('/dmm-sw.js',{scope:'/'});await navigator.serviceWorker.ready;
     const c=await DMM_LOAD.sw('cur'),n=+sessionStorage.getItem('dmm-ld')||0;/* сохранённая версия есть (открыли без service worker, например жёстким обновлением) — обычное обновление; дважды не помогло — ошибка */
     if(c.v&&n<2){sessionStorage.setItem('dmm-ld',String(n+1));location.reload();return}
@@ -2803,16 +2849,12 @@ async function go(){r.hidden=true;
   catch(e){p.hidden=true;m.textContent='Не скачался интерфейс: '+e.message;r.hidden=false;o.hidden=false}}
 r.onclick=()=>{sessionStorage.removeItem('dmm-ld');go()};go();
 </script></body></html>`;
-const pgV = v => { v = String(v || ''); if (!/^[0-9a-f]{16,64}$/.test(v)) throw new Error('неверная версия страницы'); return v; };
-H['/page/put'] = async b => { const v = pgV(b.ver), p = String(b.path || ''); if (!PG_OK(p)) throw new Error('этот файл странице класть нельзя: ' + p);
-  const f = path.join(PG_DIR, 'new-' + v, p); await fs.mkdir(path.dirname(f), {recursive: true}); await fs.writeFile(f, Buffer.from(String(b.data || ''), 'base64')); return {ok: true}; };
-H['/page/done'] = async b => { const v = pgV(b.ver), n = path.join(PG_DIR, 'new-' + v);
-  await fs.access(path.join(n, 'agents.html')).catch(() => { throw new Error('нет agents.html'); });
-  await fs.writeFile(path.join(n, 'ver.txt'), v); await fs.rm(PG_CUR, {recursive: true, force: true}); await fs.rename(n, PG_CUR); pgVer = v; return {page: v}; };
+// копий интерфейса у помощника нет (запрос 55, решение 4): /page/put и /page/done убраны; старая папка копий удаляется
+fs.rm(path.join(PG_DIR, 'cur'), {recursive: true, force: true}).catch(() => {}); fs.rm(path.join(PG_DIR, 'srv'), {recursive: true, force: true}).catch(() => {});
 
 // ---------- сервер на устройстве (запрос 30, решение 23): копии работы сохранений от страниц, подхват работы, когда страница пропала,
 // страница-сервер — та же программа в браузере без окна с адреса 127.0.0.1 и ключом запуска. Копии — только в своём каталоге, обменом данных не рассылаются
-const SRV_DIR = path.join(os.homedir(), '.agents-helper-srv'), SRV_PG = path.join(PG_DIR, 'srv'), SRV = new Map(), SRV_P = new Map();
+const SRV_DIR = path.join(os.homedir(), '.agents-helper-srv'), SRV = new Map(), SRV_P = new Map();
 const SRV_T = process.env.DMM_SRV_FAST === '1' ? 8000 : 30000; // сколько молчания — пропажа (в тестах — 8 с: больше 5 с между отметками вкладки)
 const srvId = v => { v = String(v || ''); if (!/^[0-9A-Za-z_-]{1,60}$/.test(v)) throw new Error('неверный id сохранения'); return v; };
 const srvMe = () => 'dev:' + cfg.net.id;
@@ -2837,6 +2879,7 @@ let ENG_DL = null;
 async function engDl() { if (ENG_DL) return ENG_DL; ENG_DL = (async () => { try {
   const r = await get(ENG_BASE + 'version.json?t=' + Date.now(), {timeout: 30000}); if (!r.ok) return; const v = await r.json(), e = v && v.engine;
   if (!e || !/^[0-9a-f]{64}$/.test(String(e.sha256 || '')) || !(+e.size > 0) || !(+e.schema > 0)) return;
+  await engVendor(v).catch(er => console.log('Библиотеки движка DMM: ' + er.message));
   if (ENG && ENG.sha256 === e.sha256) return;
   const x = await get(ENG_BASE + 'engine.js?t=' + Date.now(), {timeout: 120000}); if (!x.ok) return; const b = Buffer.from(await x.arrayBuffer());
   if (b.length !== +e.size || sha256(b) !== e.sha256) { console.log('Движок DMM: скачанный файл не сошёлся с version.json — не взят'); return; }
@@ -2844,6 +2887,13 @@ async function engDl() { if (ENG_DL) return ENG_DL; ENG_DL = (async () => { try 
   await fs.mkdir(ENG_DIR, {recursive: true, mode: 0o700}); await fs.writeFile(path.join(ENG_DIR, 'engine.js.new'), b, {mode: 0o600}); await fs.rename(path.join(ENG_DIR, 'engine.js.new'), path.join(ENG_DIR, 'engine.js'));
   await fs.writeFile(path.join(ENG_DIR, 'engine.json'), JSON.stringify(m), {mode: 0o600}); ENG = m; ENG_FAIL = 0;
   console.log('Движок DMM ' + m.v + ' (формат данных ' + m.schema + ') скачан из Helpers'); } catch (e) {} finally { ENG_DL = null; } })(); return ENG_DL; }
+// библиотеки для страницы движка (запрос 55, решение 4): vendor/*.js из Helpers (картинки, PDF, документы), сверка размера и sha256; уже есть такие же — не качаются
+async function engVendor(v) { const F = Object.entries((v && v.files) || {}).filter(([f, x]) => /^vendor\/[\w.-]+\.js$/.test(f) && x && /^[0-9a-f]{64}$/.test(String(x.sha256 || '')));
+  const d = path.join(ENG_DIR, 'vendor'); await fs.mkdir(d, {recursive: true, mode: 0o700});
+  for (const [f, x] of F) { const t = path.join(ENG_DIR, f); try { if (sha256(await fs.readFile(t)) === x.sha256) continue; } catch (er) {}
+    const r = await get(ENG_BASE + f + '?t=' + Date.now(), {timeout: 120000}); if (!r.ok) throw new Error(f + ': ' + r.status); const b = Buffer.from(await r.arrayBuffer());
+    if (b.length !== +x.size || sha256(b) !== x.sha256) throw new Error(f + ' не сошёлся с version.json');
+    await fs.writeFile(t + '.new', b, {mode: 0o600}); await fs.rename(t + '.new', t); } }
 engLoad().then(() => { if (!ENG) engDl(); }); // движка ещё нет — скачать (без него работа без страницы не идёт); новый — только по кнопке «Проверить обновление» (запрос 54)
 // виджеты DMM на экране телефона (запрос 50): снимок вида для телефона от страницы — в папку виджетов, список — для «Виджета DMM» в DMM Helper; нажатие открывает интерфейс
 const WDG_DIR = path.join(os.homedir(), '.agents-helper', 'widgets');
@@ -2894,10 +2944,9 @@ async function engStart(s) { let code; try { code = await fs.readFile(path.join(
   console.log('Сохранение «' + (s.name || s.id) + '»: работа идёт на этом устройстве (движок DMM ' + ENG.v + ')'); return true; }
 const srvCan = async () => engOk() || (!TERMUX && ((await brList().catch(() => [])).length > 0 || !!CFT_PF)); // движок или браузер для страницы-сервера
 // чем вести работу сохранения: движком (знает формат данных) или страницей-сервером (её код этой версии есть)
-const srvHow = async s => engFits(s) ? 'eng' : !TERMUX && s.ver && await srvPage(s.ver) ? 'page' : '';
-// код страницы-сервера — версии копии: из своего интерфейса той же версии; нет — страница должна положить его (/page/put, /page/done)
-async function srvPage(v) { v = pgV(v); const d = path.join(SRV_PG, v); if (await exists(path.join(d, 'agents.html'))) return true;
-  if (pgVer !== v) return false; await fs.mkdir(SRV_PG, {recursive: true}); await fs.cp(PG_CUR, d, {recursive: true}); return true; }
+const brOk = async () => { try { const f = (await brList())[0]; if (!f) return false; if (f.tx) return await chrReady(); return await exists(f.bin); } catch (e) { return false; } }; // браузер помощника есть на диске (тот, который откроет brBin)
+const pgBad = s => s.pgFail && s.pgFail.sha === (ENG && ENG.sha256) && s.pgFail.n >= 3; // страница движка этого кода обработки закрывалась сама раньше минуты 3 раза подряд
+const srvHow = async s => !engFits(s) ? '' : !pgBad(s) && await brOk() ? 'page' : 'eng'; // запрос 55, решение 4: сначала страница движка в браузере помощника (и на телефоне — его Chromium), иначе движок в Node // запрос 55, решение 4: страница движка в браузере помощника (картинки, PDF), нет браузера — движок в Node
 // копия от другого устройства сети: работа его страницы-сервера (отметки — его, данные — его)
 const srvPack = (k, o) => { const m = JSON.stringify(Object.assign({from: cfg.net.id, ts: Date.now()}, o)); return {m, s: hm(cfg.net.key, k + '|' + m)}; };
 const srvOpen = (k, j) => { if (!netOn() || !j || typeof j.m !== 'string' || !same(j.s, hm(cfg.net.key, k + '|' + j.m))) return null; try { const m = JSON.parse(j.m); return Math.abs(Date.now() - +m.ts) > 120000 ? null : m; } catch (e) { return null; } };
@@ -2939,7 +2988,7 @@ async function srvPut(b, o, from) {
   if (o) s.o = o; s.beats = s.beats || {}; s.beats[from || String(b.by || 'tab')] = Date.now(); s.done = false;
   SRV.set(id, s); await srvKeep(s); return s; }
 H['/srv/copy'] = async (b, o) => { if (!(await srvCan())) throw new Error('на этом устройстве нет движка DMM и браузера для работы без окна');
-  const s = await srvPut(b, o); const page = engFits(s) || (s.ver ? await srvPage(s.ver) : false); // движок этого формата данных есть — код страницы не нужен
+  const s = await srvPut(b, o); const page = engFits(s); // движок этого формата данных есть — код страницы не нужен
   srvTell(s, 'copy', {b: {id: s.id, name: s.name, time: s.time, ver: s.ver, by: s.by, devs: s.devs, dd: s.dd, pref: s.pref, hold: !!s.hold, fin: s.fin, data: s.data, cfg: s.cfg}, o});
   return {ok: true, page}; };
 H['/srv/beat'] = async b => { const t = Date.now(); for (const id of (Array.isArray(b.ids) ? b.ids : []).map(String)) { const s = SRV.get(id); if (s) { s.beats[String(b.by || 'tab')] = t; srvTell(s, 'beat', {id, by: String(b.by || 'tab')}); } } return {ok: true}; };
@@ -2965,7 +3014,7 @@ H['/srv/run'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) throw new E
   const ids = (Array.isArray(b.ds) ? b.ds : [b.d]).map(x => String(x || '')), L = srvDl(s).filter(x => ids.includes(x.id) && x.ck);
   if (!L.length) throw new Error('у диалога нет идущей работы');
   const was = SRV_P.has(s.id) || SRV_ST.has(s.id), prev = L.map(D => D.ck.by);
-  if (!was && !(await srvHow(s))) throw new Error('работа здесь не откроется: у помощника нет движка DMM для этого формата данных и нет страницы этой версии');
+  if (!was && !(await srvHow(s))) throw new Error('работа здесь не откроется: у помощника нет кода обработки DMM для этого формата данных');
   L.forEach(D => { D.ck.by = srvMe(); D.ck.at = Math.max(Date.now(), +D.ck.at || 0); srvUnpark(s, D.id); }); s.done = false; await srvKeep(s); srvShare(s);
   if (was) s.cmd = (s.cmd || []).concat(L.map(D => ({c: 'revive', d: D.id}))); // страница-сервер уже открыта — продолжит и эти диалоги
   else if (!(await srvStart(s).catch(() => false))) { L.forEach((D, i) => { D.ck.by = prev[i]; }); await srvKeep(s); srvShare(s); throw new Error('страница-сервер не открылась'); }
@@ -2979,13 +3028,19 @@ async function srvStart0(s) {
   if (how === 'eng') return engStart(s); // нет сети — отпущенное и у новой страницы; новая страница открывается со своими данными: старые «отпустить» и «продолжить» не нужны
   const B = await brBin(''), key = crypto.randomBytes(24).toString('hex'), tk = crypto.randomBytes(24).toString('hex'), dir = path.join(BR_DIR, 'srv-' + s.id);
   await fs.rm(dir, {recursive: true, force: true}); await fs.mkdir(dir, {recursive: true});
-  const url = 'http://127.0.0.1:' + PORT + '/srv/' + s.ver + '/agents.html#srv=' + s.id + '&t=' + tk; // в адресе (его видно в списке процессов) — одноразовый билет: страница меняет его на ключ при первом запросе
-  const p = spawn(B.bin, ['--headless=new', '--user-data-dir=' + dir, '--no-first-run', '--no-default-browser-check', '--disable-features=Translate']
-    .concat(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : [], [url]), {stdio: 'ignore'});
-  SRV_P.set(s.id, {p, key, tk, dir, t0: Date.now()}); console.log('Сохранение «' + (s.name || s.id) + '»: работа идёт на этом устройстве (страница-сервер без окна)');
-  p.on('exit', () => { const x = SRV_P.get(s.id); if (x && x.p === p) SRV_P.delete(s.id); fs.rm(dir, {recursive: true, force: true}).catch(() => {}); });
+  const url = 'http://127.0.0.1:' + PORT + '/srv/eng/host.html#srv=' + s.id + '&t=' + tk; // страница движка: только код обработки и библиотеки (запрос 55, решение 4) // в адресе (его видно в списке процессов) — одноразовый билет: страница меняет его на ключ при первом запросе
+  let env = process.env; if (B.tx) { const root = txRoot(), tmp = path.join(dir, 'tmp'), fc = path.join(dir, 'fonts.conf'); await fs.mkdir(tmp, {recursive: true}); // телефон: Chromium DMM Helper — с его библиотеками и шрифтами, как у браузера агентов (brStartTx)
+    await fs.writeFile(fc, '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>/system/fonts</dir><dir>/product/fonts</dir><cachedir>' + path.join(dir, 'fc') + '</cachedir></fontconfig>');
+    env = Object.assign({}, process.env, {LD_LIBRARY_PATH: path.join(root, 'lib') + ':' + path.dirname(B.bin), PREFIX: root, HOME: dir, TMPDIR: tmp, FONTCONFIG_FILE: fc}); }
+  const p = spawn(B.bin, ['--headless=new', '--user-data-dir=' + path.join(dir, 'prof'), '--no-first-run', '--no-default-browser-check', '--disable-features=Translate']
+    .concat((process.getuid && process.getuid() === 0) || B.tx ? ['--no-sandbox'] : [], B.tx ? ['--disable-dev-shm-usage', '--disable-gpu'] : [], [url]), {stdio: 'ignore', env, cwd: dir});
+  const ent = {p, key, tk, dir, t0: Date.now()}; SRV_P.set(s.id, ent); console.log('Сохранение «' + (s.name || s.id) + '»: работа идёт на этом устройстве (страница движка в браузере помощника, без окна)');
+  const t0 = Date.now(); let gone = false; const end = () => { if (gone) return; gone = true; const x = SRV_P.get(s.id); if (x && x.p === p) SRV_P.delete(s.id); fs.rm(dir, {recursive: true, force: true}).catch(() => {});
+    if (ent.closed) return; const sha = ENG && ENG.sha256; // закрыл сам помощник (работу забрали) — не сбой
+    if (!s.done && Date.now() - t0 < 60000) { s.pgFail = {sha, n: (s.pgFail && s.pgFail.sha === sha ? s.pgFail.n : 0) + 1}; if (s.pgFail.n >= 3) console.log('Сохранение «' + (s.name || s.id) + '»: страница движка в браузере помощника закрывается сразу — работу ведёт движок в Node (до нового кода обработки)'); } else delete s.pgFail; };
+  p.on('exit', end); p.on('error', e => { console.log('Страница движка: браузер не запустился — ' + ((e && e.message) || e)); end(); }); // нет права на запуск и т. п.: помощник не падает, это сбой
   return true; }
-function srvClose(id) { const x = SRV_P.get(id); if (!x) return; SRV_P.delete(id); try { x.p.kill(); } catch (e) {} }
+function srvClose(id) { const x = SRV_P.get(id); if (!x) return; SRV_P.delete(id); x.closed = true; try { x.p.kill(); } catch (e) {} }
 process.on('exit', () => { for (const x of SRV_P.values()) try { x.p.kill(); } catch (e) {} });
 function srvSig() { for (const g of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(g, () => process.exit(0)); } // при остановке помощника страницы-серверы закрываются тоже
 srvSig();
@@ -3030,11 +3085,23 @@ async function srvTick() { const t = Date.now(), fresh = t - SRV_T0 < 2 * SRV_T;
     if (srvWork(s) && !SRV_P.has(s.id) && !s.done && !fresh) srvStart(s).catch(e => console.log('Страница-сервер не открылась: ' + e.message)); } }
 setInterval(() => { srvTick().catch(() => {}); }, Math.min(5000, SRV_T / 3)).unref();
 // запросы страницы-сервера: только к своему порту по адресу 127.0.0.1, не через интернет-адрес; ключ запуска — в заголовке x-dmm-srv
+// обёртка страницы движка: запускает движок (engineStart) и сторону фоновой работы (Bg), как процесс движка в Node; сеть шагов — через помощника (/srv/self/net), он проверяет адрес (запрос 55, решение 7)
+const ENG_HOST = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>DMM — обработка</title></head><body><script>
+(()=>{const F=window.fetch.bind(window),K=()=>{try{return (Persist.srv&&Persist.srv.k)||''}catch(e){return ''}};
+  window.fetch=async(u,o)=>{const s=typeof u==='string'?u:(u&&u.url)||String(u);if(s.startsWith('/srv/')||s.startsWith(location.origin+'/srv/'))return F(u,o);o=o||{};
+    let b=o.body;if(b!=null&&typeof b!=='string'){const a=new Uint8Array(await new Response(b).arrayBuffer());let t='';for(let i=0;i<a.length;i+=32768)t+=String.fromCharCode.apply(null,a.subarray(i,i+32768));b={b64:btoa(t)}}
+    const h={};new Headers(o.headers||{}).forEach((v,k)=>{h[k]=v});
+    const r=await F('/srv/self/net',{method:'POST',headers:{'content-type':'application/json','x-dmm-srv':K()},body:JSON.stringify({u:new URL(s,location.href).href,m:o.method||(b!=null?'POST':'GET'),h,b}),signal:o.signal});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new TypeError(j.error||('сеть: '+r.status))}
+    const j=await r.json(),bt=Uint8Array.from(atob(j.b||''),c=>c.charCodeAt(0));const res=new Response([204,205,304].includes(j.st)?null:bt,{status:j.st,headers:j.h||{}});Object.defineProperty(res,'url',{value:j.u||s});return res}})();
+</script><script src="engine.js"></script><script>
+(async()=>{let ok=true;await engineStart({data:async()=>{const d=await Bg.data();ok=!!d;return d||{}}});if(typeof Timers!=='undefined'&&Timers.start)Timers.start();Bg.start(ok).catch(e=>Bg.fail(String((e&&e.message)||e)))})();
+</script></body></html>`;
 async function srvLocal(req, res, u) {
-  const m = /^\/srv\/([0-9a-f]{16,64})\/(.+)$/.exec(u.pathname);
-  if (req.method === 'GET' && m) { const f = m[2]; if (!PG_OK(f)) return send(res, 404, 'нет файла');
-    let d; try { d = await fs.readFile(path.join(SRV_PG, m[1], f)); } catch (e) { return send(res, 404, 'нет файла ' + f, 'text/plain; charset=utf-8'); }
-    res.writeHead(200, {'content-type': PG_TYPE[f.split('.').pop()], 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}); return res.end(d); }
+  const m = /^\/srv\/eng\/(host\.html|engine\.js|vendor\/[\w.-]+\.js)$/.exec(u.pathname);
+  if (req.method === 'GET' && m) { const f = m[1]; let d; // страница движка (запрос 55, решение 4): обёртка, код обработки и библиотеки — из папки движка, скачанной из Helpers
+    if (f === 'host.html') d = Buffer.from(ENG_HOST); else try { d = await fs.readFile(path.join(ENG_DIR, f)); } catch (e) { return send(res, 404, 'нет файла ' + f, 'text/plain; charset=utf-8'); }
+    res.writeHead(200, {'content-type': f.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}); return res.end(d); }
   const tkh = String(req.headers['x-dmm-srv-t'] || ''), tent = tkh && u.pathname === '/srv/self/boot' ? [...SRV_P.entries()].find(([, x]) => x.tk && same(x.tk, tkh)) : null;
   if (tent) tent[1].tk = null; // билет — один раз
   const key = String(req.headers['x-dmm-srv'] || ''), ent = tent || [...SRV_P.entries()].find(([, x]) => key && same(x.key, key)), s = ent && SRV.get(ent[0]);
@@ -3054,6 +3121,11 @@ async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent
         const d = Object.assign({}, b.data); d.dialogs = inc.map(D => !D || own(D) || !srvDl(s).some(x => x.id === D.id) ? D : srvDl(s).find(x => x.id === D.id));
         srvDl(s).forEach(E => { if (!d.dialogs.some(x => x && x.id === E.id)) d.dialogs.push(E); }); /* диалоги, которых у страницы нет (новые, с других устройств), остаются */
         s.data = d; } s.time = String(b.time || s.time || ''); s.beats[srvMe()] = s.pb = Date.now(); await srvKeep(s); srvShare(s); return R(200, {ok: true}); }
+    if (pth === '/net') { const nf = ent[1].net || (ent[1].net = mkNet(new Set(engAllow(s).map(x => String(x).toLowerCase())))); // сеть страницы движка — через помощника, с проверкой адреса (запрос 55, решение 7)
+      const bd = b.b && typeof b.b === 'object' ? Buffer.from(String(b.b.b64 || ''), 'base64') : b.b != null ? String(b.b) : undefined;
+      const r = await nf(String(b.u || ''), {method: String(b.m || 'GET'), headers: b.h && typeof b.h === 'object' ? b.h : {}, body: bd}); const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 60e6) return R(413, {error: 'ответ больше 60 МБ'}); const hh = {}; r.headers.forEach((v, k) => { hh[k] = v; });
+      return R(200, {st: r.status, h: hh, u: r.url, b: buf.toString('base64')}); }
     if (pth === '/beat') { s.beats[srvMe()] = s.pb = Date.now(); srvTell(s, 'beat', {id: s.id, by: srvMe()}); return R(200, {ok: true}); }
     if (pth === '/cmd') { const mine = new Set(srvMine(s).map(D => D.id)), L = (s.cmd || []).filter(c => c.c === 'park' || !c.d || mine.has(c.d)); /* «отпустить» — и тот диалог, который у неё уже взяли */ s.cmd = (s.cmd || []).filter(c => !L.includes(c)); return R(200, {cmd: L}); }
     if (pth === '/wait') { s.wait = String(b.text || '').slice(0, 300); s.asks = b.asks && typeof b.asks === 'object' ? b.asks : {}; return R(200, {ok: true}); }
@@ -3068,17 +3140,18 @@ async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent
 // запросы страницы сайта (PORT) — только через интернет-адрес помощника; без Origin с x-dmm-relay — запрос страницы claude.ai через другого помощника (коннектор)
 async function api(req, res, u, origin) {
   if (u.pathname.startsWith('/connector/') || u.pathname.startsWith('/.well-known/')) return mcpHttp(req, res, u);
-  if (u.pathname.startsWith('/srv/') && !viaNet(req) && String(req.headers.host || '') === '127.0.0.1:' + PORT && !req.headers['x-forwarded-host']) return srvLocal(req, res, u); // страница-сервер (решение 23)
+  if (/^\/srv\/(self|eng|[0-9a-f]{16,64})\//.test(u.pathname) && !viaNet(req) && String(req.headers.host || '') === '127.0.0.1:' + PORT && !req.headers['x-forwarded-host']) return srvLocal(req, res, u); // только пути страницы движка: API /srv/copy и другие — страница на 127.0.0.1 (запрос 55) // страница-сервер (решение 23)
   const relay = !origin && req.headers['x-dmm-relay'] === '1';
-  if (req.method === 'GET' && !relay && viaNet(req)) { const f = pgFile(u.pathname); if (f) return pgSend(res, f); } // загрузчик интерфейса DMM (запрос 45) — без входа: данные только после пароля сети
+  if (req.method === 'GET' && !relay && (viaNet(req) || viaLoc(req))) { const f = pgFile(u.pathname); if (f) return pgSend(res, f); } // загрузчик интерфейса DMM (запрос 45) — без входа: данные только после пароля сети
   if (relay) origin = MO;
   else {
     if (!origin && viaNet(req)) origin = netVia(req); // страница с этого помощника: браузер не шлёт Origin в GET к своему сайту
-    if (!origin || (!ANY && !ORIGINS.includes(origin) && origin !== NET.url && origin !== cfg.own)) return send(res, 403, {error: 'сайт ' + (origin || '(нет)') + ' не разрешён: запустите помощника с --origin ' + (origin || 'адрес-сайта')});
+    if (!origin && viaLoc(req)) origin = 'http://' + req.headers.host;
+    if (!origin || (!ANY && !ORIGINS.includes(origin) && origin !== NET.url && origin !== cfg.own && !LOCO.test(origin))) return send(res, 403, {error: 'сайт ' + (origin || '(нет)') + ' не разрешён: запустите помощника с --origin ' + (origin || 'адрес-сайта')});
     res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin');
     if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST'); res.writeHead(204); return res.end(); }
   }
-  if (!viaNet(req)) return send(res, 403, {error: 'помощник принимает запросы только через свой интернет-адрес' + (NET.url ? ' ' + NET.url : ': ' + NET.msg)});
+  if (!viaNet(req) && !viaLoc(req)) return send(res, 403, {error: 'помощник принимает запросы только через свой интернет-адрес или с этого же устройства на 127.0.0.1' + (NET.url ? ' ' + NET.url : ': ' + NET.msg)});
   const tok = String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), post = req.method === 'POST';
   const [c, j] = await apiDo(u.pathname, post && u.pathname !== '/hello' ? await body(req) : {}, origin, tok, post);
   send(res, c, j);
@@ -3169,7 +3242,7 @@ serve(false).listen(PORT, '127.0.0.1', () => {
 let updNew = 0, UPD_W = 0;
 // новая сборка DMM Helper и её изменения (запрос 45, решение 4): apk.json и apk-changes.json рядом с файлом помощника в Helpers; ставит сборку само приложение
 async function apkCheck() { if (!DMMAPP) return; try { const base = UPD_URL.replace(/[^/]*$/, ''), g = async f => { const r = await fetch(base + f, {signal: AbortSignal.timeout(30000)}); if (!r.ok) throw new Error(f + ': ' + r.status); return r.json(); };
-  const a = await g('apk.json'); if (!(+a.vc > APKV)) { APKN = null; return; } if (APKN && APKN.vc === +a.vc) return; /* та же новая сборка — её изменения уже есть: раз в минуту один запрос */ let L = []; try { const c = await g('apk-changes.json'); L = (Array.isArray(c) ? c : []).filter(x => x && +x.v > APKV && Array.isArray(x.items)).map(x => ({v: +x.v, date: String(x.date || ''), items: x.items.map(String)})); } catch (e) {}
+  const a = await g('apk.json'); if (!(+a.vc > APKV)) { APKN = null; return; } if (APKN && APKN.vc === +a.vc) return; /* та же новая сборка — её изменения уже есть: раз в минуту один запрос */ let L = []; try { const c = await g('apk-changes.json'); L = (Array.isArray(c) ? c : []).filter(x => x && +x.v > APKV && Array.isArray(x.items)).map(x => ({v: +x.h || +x.v, date: String(x.date || ''), items: x.items.map(String)})); /* h — версия DMM Helper, с которой вышла сборка (запрос 55, решение 5) */ } catch (e) {}
   APKN = {vc: +a.vc, items: L}; } catch (e) { if (process.env.DMM_UPDATE_DEBUG) console.log('сборка DMM Helper: ' + (e && e.message || e)); } }
 let UPD_ST = '', UPD_T = null, UPD_ET = '', UPD_EM = '', UPD_P = null, UPD_X = false, UPD_NEXT = 0, UPD_BO = 0;
 // что с обновлением — для окна помощника («Проверить обновление», запрос 53); UPD_T — одна ждущая повторная проверка; UPD_ET — метка (ETag) последнего
@@ -3204,14 +3277,9 @@ async function updRun(force) {
 // ---------- процесс движка (запрос 46, решение 3): раздел движка — в vm с адаптерами места запуска (DMM_IO: envHost), без require и process.
 // Действия у своего помощника — каналом между процессами (адрес /srv/self/…, как у страницы-сервера). Сеть — только http(s), адрес проверяется при соединении
 // (после DNS): без этого устройства, частных и link-local адресов, кроме адресов, заданных пользователем (его нейросети и MCP-серверы)
-async function engineChild() {
-  process.on('disconnect', () => process.exit(0));
-  const init = await new Promise(r => process.once('message', r));
-  const allow = new Set((Array.isArray(init.allow) ? init.allow : []).map(x => String(x).toLowerCase()));
+// сеть кода обработки (движок в Node и страница движка в браузере помощника): адреса этого устройства и его сети — только из разрешённых (запрос 47; запрос 55, решение 7)
+function mkNet(allow) {
   const deny = h => Object.assign(new TypeError('адрес ' + h + ' — на этом устройстве или в его сети: движку нельзя'), {deny: true});
-  let n = 0; const W = new Map();
-  process.on('message', m => { const w = m && W.get(m.r); if (!w) return; W.delete(m.r); if (m.err) w.j(new Error(m.err)); else w.y(m.b); });
-  const call = (p, b) => new Promise((y, j) => { const r = ++n; W.set(r, {y, j}); process.send({r, p, b}); });
   const lookup = (host, o, cb) => dnsCb.lookup(host, Object.assign({}, o, {all: true}), (e, L) => { if (e) return cb(e);
     const A = allow.has(String(host).toLowerCase()) ? L : L.filter(a => !privIp(a.address) && !ownIp(a.address)); if (!A.length) return cb(deny(host));
     if (o && o.all) cb(null, A); else cb(null, A[0].address, A[0].family); });
@@ -3234,6 +3302,15 @@ async function engineChild() {
       q.on('error', e => j(e && (e.name === 'AbortError' || e.deny) ? e : new TypeError('сеть: ' + ((e && e.message) || e))));
       const sg = o.signal; if (sg) { const ab = () => { const e = new Error('The operation was aborted'); e.name = 'AbortError'; q.destroy(e); }; if (sg.aborted) ab(); else sg.addEventListener('abort', ab, {once: true}); }
       q.end(data || undefined); }); }
+  return netFetch; }
+async function engineChild() {
+  process.on('disconnect', () => process.exit(0));
+  const init = await new Promise(r => process.once('message', r));
+  const allow = new Set((Array.isArray(init.allow) ? init.allow : []).map(x => String(x).toLowerCase()));
+  let n = 0; const W = new Map();
+  process.on('message', m => { const w = m && W.get(m.r); if (!w) return; W.delete(m.r); if (m.err) w.j(new Error(m.err)); else w.y(m.b); });
+  const call = (p, b) => new Promise((y, j) => { const r = ++n; W.set(r, {y, j}); process.send({r, p, b}); });
+  const netFetch = mkNet(allow);
   const json = (c, o) => new Response(JSON.stringify(o), {status: c, headers: {'content-type': 'application/json'}});
   const F = async (u, o) => { if (typeof u === 'string' && u.startsWith('/srv/self/')) { let b = {}; try { b = o && o.body ? JSON.parse(o.body) : {}; } catch (e) {}
       return call(u.slice('/srv/self'.length), b).then(v => json(200, v), e => json(500, {error: e.message})); }
