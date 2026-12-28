@@ -42,10 +42,13 @@ const argv = process.argv.slice(2);
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 33;
+const VERSION = 36;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 36, date: '2026-12-27', items: ['Работа без открытой страницы идёт на всех устройствах сети, а не только на том, которое её подхватило.', 'Сеть устройств на Android снова ставится: нужный ей пакет стал больше прежнего предела.']},
+  {v: 35, date: '2026-12-27', items: ['DMM Helper для 32-битных Android: телевизоры, приставки, старые телефоны. Вход по подписке на них не работает — подключите нейросеть по ключу.']},
+  {v: 34, date: '2026-12-27', items: ['Данные быстрее расходятся по устройствам сети: принявшее устройство передаёт их дальше, а не одно — всем по очереди.']},
   {v: 33, date: '2026-12-26', items: ['Файлы сети устройств, песочницы, драйверов USB, Bluetooth и Wi‑Fi Direct помощник берёт из GitHub из папки своей версии: выпуск целиком выкладывается в GitHub, от вас ничего не нужно, кроме «Проверить обновление». Если в версии 32 эти файлы не скачались, в этой версии они скачаются сами.']},
   {v: 32, date: '2026-12-25', items: ['Сеть устройств работает через Reticulum: устройства связываются через интернет, домашнюю сеть, Bluetooth и Wi‑Fi Direct; что включено — в новом разделе окна «Каналы связи».', 'Новое устройство добавляется в сеть только вручную, по карточке: на новом устройстве — «Подключиться к сети», на устройстве сети — пароль сети и «Подключить устройство», шесть цифр на обоих экранах и код из окна нового устройства. Добавления по адресу и паролю больше нет.', 'После обновления на каждом устройстве один раз введите пароль сети в окне помощника, раздел «Сеть устройств».', 'Песочница: команды, свои инструменты, MCP-серверы и нейросети по подписке, которые запускают агенты, видят только рабочую папку и свои программы, а не ваши файлы и настройки помощника. Что работает на этом устройстве — в новом разделе окна «Песочница».', 'Доступ ко всему устройству — только с паролем сети: «Всё устройство» у команды (каждый раз), «Нажатия и приложения», «Снимок экрана» и «Termux» (один раз). После обновления эти три разрешения выключены, пока вы не включите их с паролем.', 'Где песочницы нет, каждая программа агента спрашивает пароль сети; кнопка «Работать без песочницы» в разделе «Песочница» снимает этот вопрос.', 'Окно помощника на компьютере открывается по одноразовой ссылке; если открыть его адрес вручную, нажмите «Открыть окно помощника».', 'Python для связи и песочницы ставит сам помощник.', 'Файлы диалога или сохранения удаляются с помощников вместе с ним.', 'DMM Helper ставится на телевизор с Android: значок на главном экране, управление пультом.', 'Интерфейс DMM открывается прямо в DMM Helper, без браузера.', 'Живой виджет DMM на экране телефона: кнопки виджета работают прямо на экране, снимок — светлый и тёмный — делает сам телефон; ввод текста — в интерфейсе.', 'Windows: программы агентов и Claude Code целиком работают в песочнице — отдельной учётной записи Windows (песочница Anthropic sandbox-runtime). Один раз нажмите «Да» в окне Windows; убрать её — кнопка «Убрать песочницу Windows» в разделе «Песочница».', 'Свернули страницу DMM на телефоне — работа и ход Ассистента сразу переходят к готовому помощнику; помощника нет — после возвращения продолжаются сами.', 'Запрос с паролем сети приходит уведомлением без кнопок: разрешить его можно только в окне DMM Helper.', 'Радиомодули и другие устройства по USB: на телефоне — через DMM Helper (модули с последовательным портом и устройства USB), в «Каналах связи» — список подключённых; для LoRa — подписи простыми словами и напоминание, что настройки радио должны быть одинаковыми на всех устройствах.', 'Свой драйвер устройства: «+ Свой канал» → «Свой драйвер (код)» — один файл Python по формату 1 (описание в документации DMM); драйвер работает в песочнице без сети и без ваших файлов, добавляется только с паролем сети.', 'Linux: кнопка «Разрешить доступ к устройству» у канала один раз спрашивает пароль администратора и даёт доступ к этому модулю.', 'Bluetooth сети устройств на компьютере (Linux, Windows, macOS) — как на телефоне: связь с сопряжёнными устройствами; Wi‑Fi Direct — на Linux (кнопка «Разрешить доступ к Wi‑Fi Direct» один раз спрашивает пароль администратора). На Windows и macOS Wi‑Fi Direct система не даёт — окно говорит это.', 'Ассистент управляет телевизором и колонкой Bluetooth нажатиями на экране телефона, если включены «Нажатия и приложения» и «Снимок экрана».', 'Выключенное разрешение помощника: ошибка говорит, что именно включить и где («Разрешения» в окне помощника).', '«Своя программа» в «Каналах связи» добавляется и включается снова только с паролем сети.']},
   {v: 31, date: '2026-12-25', items: ['Сеть устройств — прямо в окне DMM Helper: раздел «Сеть устройств» создаёт сеть и задаёт или меняет её пароль; «Забыли пароль сети?» подтверждается здесь, в окне.', '«Остановить» в интерфейсе останавливает и ход Ассистента, который продолжал этот помощник: ответ остановленного хода не приходит, сам ход больше не начинается.', 'Запуск агента, начатый Ассистентом, закончился на помощнике — в диалоге появляется «Запуск … закончен».']},
@@ -742,7 +745,7 @@ H['/run'] = async (b, o) => {
 // ---------- песочница программ агентов (запрос 9, решение 13): команды, свои инструменты, MCP-серверы и нейросети по подписке видят только рабочую папку,
 // свою домашнюю папку песочницы и программы; «Всё устройство» — только с паролем сети в окне. Linux и Android — sbx.py (Landlock и фильтр seccomp) или bubblewrap,
 // macOS — sandbox-exec, Windows — sandbox-runtime Anthropic (отдельная учётная запись, решение 13з); нет ничего — каждая программа агента только по паролю или после «Работать без песочницы»
-const SBX_SHA = '81611997d2445b62a03a5621230965b3da3973e834d79fa00e3f366707e926af', SBX_URL = REL_FILES + 'sbx.py';
+const SBX_SHA = 'eccc3d74b8aff5b77739a721fdcac8dbc69a4a92196a3f69df62af3066b2e5c2', SBX_URL = REL_FILES + 'sbx.py';
 const SBXD = path.join(os.homedir(), '.agents-helper', 'sbx'), SBXH = path.join(SBXD, 'home'), SBXT = path.join(SBXD, 'tmp');
 let SBXI = null, SBXP = null; // что работает на этом устройстве: {kind, abi, why, t}; SBXP — идёт проверка
 const SBX_T = {unk: 'проверится при первой программе агента', landlock: 'Landlock', landlock0: 'Landlock без сетевых правил', bwrap: 'bubblewrap', seatbelt: 'sandbox-exec', srt: 'sandbox-runtime (отдельная учётная запись Windows)', none: 'нет'};
@@ -785,14 +788,14 @@ async function sbxProgDirs(extra) { const h = os.homedir(), HA = path.join(h, '.
 async function sbxDirs(rw, progs) { const h = os.homedir(), A = path.join(h, '.agents-helper');
   const ro = ['/usr', '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/libx32', '/opt', '/etc', '/nix', '/snap', '/proc', '/sys', AIDIR, path.join(A, 'py'), path.join(A, 'py-cg'), path.join(A, 'alpine-py'), path.join(A, 'python'), path.join(A, 'node')]
     .concat(await sbxProgDirs(progs), (cfg.mytools || []).map(t => t.dir));
-  if (DMMAPP) ro.push('/system', '/apex', '/vendor', '/product', '/linkerconfig', '/dev/__properties__', '/dev/socket', '/data/data/dmm.helper/l', path.join(h, 'python'), path.join(h, 'bin'), path.join(h, 'git'), path.join(h, 'cacert.pem'), path.dirname(process.execPath));
+  if (DMMAPP) ro.push('/system', '/apex', '/vendor', '/product', '/linkerconfig', '/dev/__properties__', '/dev/socket', ...LDPS, path.join(h, 'python'), path.join(h, 'bin'), path.join(h, 'git'), path.join(h, 'cacert.pem'), path.dirname(process.execPath));
   if (process.platform === 'darwin') ro.push('/System', '/Library', '/Applications', '/private/etc', '/private/var/db', '/usr/local', '/opt/homebrew');
   return {ro, rw: [DIR, SBXH, SBXT, '/tmp', '/var/tmp', '/dev/shm'].concat(rw || []), files: ['/dev/null', '/dev/zero', '/dev/full', '/dev/random', '/dev/urandom']}; }
 const sbxDeny = () => [WPORT, PORT, PORT + 2].concat(Object.values(CHBR).map(b => +(b && b.port) || 0).filter(Boolean)); // и порты мостов USB каналов связи (запрос 61, решение 2в)
 // папки песочницы драйвера канала (запрос 61, решение 3ж): только Python, файл драйвера и исполнитель; записи нет
 async function sbxDrvDirs(files) { const h = os.homedir(), A = path.join(h, '.agents-helper'), py = await rnsPy();
   const ro = ['/usr', '/bin', '/lib', '/lib32', '/lib64', '/opt', '/etc', '/nix', path.join(A, 'alpine-py'), path.join(A, 'python'), path.join(A, 'py-cg'), RNS_LIB].concat(files || [], py && py.cmd && path.isAbsolute(py.cmd) ? [path.dirname(path.dirname(py.cmd))] : []);
-  if (DMMAPP) ro.push('/system', '/apex', '/vendor', '/linkerconfig', '/dev/__properties__', '/data/data/dmm.helper/l', path.join(h, 'python'), path.dirname(process.execPath));
+  if (DMMAPP) ro.push('/system', '/apex', '/vendor', '/linkerconfig', '/dev/__properties__', ...LDPS, path.join(h, 'python'), path.dirname(process.execPath));
   if (process.platform === 'darwin') ro.push('/System', '/Library', '/private/etc', '/usr/local', '/opt/homebrew');
   return {ro, rw: [], files: ['/dev/null', '/dev/zero', '/dev/urandom']}; }
 const sq = s => '"' + String(s).replace(/[\\"]/g, '\\$&') + '"';
@@ -934,8 +937,8 @@ function shExec(cmd, cwd, stdin, sec, env, hold, sb) {
 const AIS = {claude: {t: 'Claude Code', c: m => 'claude -p --output-format text' + (m ? ' --model ' + m : '')},
   codex: {t: 'Codex', c: m => 'codex exec --skip-git-repo-check' + (m ? ' -m ' + m : '') + ' -'},
   gemini: {t: 'Gemini CLI', c: m => 'gemini' + (m ? ' -m ' + m : '') + ' -p "Выполни задачу из ввода."'}};
-const aiList = async () => { const keys = AKEYS.conns.filter(c => c.key).map(c => ({name: c.name, kind: c.kind, url: c.url})) /* адрес сервиса — без ключа (решение 9) */, login = Object.keys(cfg.aiLogin || {});
-  if (DMMAPP) { const r = {keys, login, start: true}; for (const k of Object.keys(AIS)) r[k] = await aiOwn(k); r.termux = true; return r; } // Termux — как раньше, для программ, которых нет в DMM Helper
+const aiList = async () => { const keys = AKEYS.conns.filter(c => c.key).map(c => ({name: c.name, kind: c.kind, url: c.url})) /* адрес сервиса — без ключа (решение 9) */, login = Object.keys(await aiIn());
+  if (DMMAPP) { const r = {keys, login, start: true}; for (const k of Object.keys(AIS)) r[k] = await aiOwn(k); r.termux = !A32; return r; } // Termux — как раньше, для программ, которых нет в DMM Helper; под 32 бита их нет (запрос 59, решение 9б)
   if (TERMUX && AXK) return {termux: true, keys, start: true}; const r = {keys, login, start: true}; /* start — умеет /ai/start (решение 9) */ for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
 // ---------- нейросети по ключу API (запрос 33, решение 6): ключи — только здесь, в отдельном файле; окну — «ключ сохранён», странице, сети и журналу — никогда
 const KEYF = path.join(os.homedir(), '.agents-helper-keys.json');
@@ -967,9 +970,13 @@ process.env.PATH = AIBIN + path.delimiter + (process.env.PATH || ''); // сво�
 const LDP = '/data/data/dmm.helper/l', NPMR = 'https://registry.npmjs.org/'; // загрузчик musl: путь не длиннее /lib/ld-musl-aarch64.so.1 (25 знаков)
 const AIPKG = {claude: '@anthropic-ai/claude-code', codex: '@openai/codex', gemini: '@google/gemini-cli'};
 const LOGIN = {}; // prog → {st: install|wait|done|error, msg, url, alt, code}; ссылки и коды — только окну
-const aiCan = k => DMMAPP ? APKV >= 5 && k !== 'gemini' : !TERMUX; // телефон: Claude Code и Codex со сборки 5; Termux — нет
+const aiCan = k => DMMAPP ? !A32 && APKV >= 5 && k !== 'gemini' : !TERMUX; // телефон: Claude Code и Codex со сборки 5; Termux — нет
+const aiIn = async () => { const r = {}; for (const [k, v] of Object.entries(cfg.aiLogin || {})) if (!DMMAPP || await aiOwn(k)) r[k] = v; return r; }; // вход по подписке — у программ, которые есть на устройстве
 const aiOwn = async k => exists(path.join(AIBIN, process.platform === 'win32' ? k + '.cmd' : k));
-// ключи Alpine Linux для aarch64 (alpine-keys/APKBUILD, sha512 сверены)
+// Alpine Linux и Termux под процессор устройства: 64-битный ARM или 32-битный (запрос 59, решение 9): раздел Alpine, загрузчик musl, раздел Termux
+const A32 = process.arch === 'arm', ALPA = A32 ? 'armv7' : 'aarch64', MUSLD = A32 ? 'lib/ld-musl-armhf.so.1' : 'lib/ld-musl-aarch64.so.1', TXA = A32 ? 'arm' : 'aarch64';
+const LDPS = A32 ? [LDP, LDP + 'm'] : [LDP]; // файлы загрузчика — песочнице: на 32 битах их два (решение 9и)
+// ключи Alpine Linux для aarch64 и armv7 (alpine-keys/APKBUILD, sha512 сверены)
 const ALPK = {'alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub': `-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3v8/ye/V/t5xf4JiXLXa
 hWFRozsnmn3hobON20GdmkrzKzO/eUqPOKTpg2GtvBhK30fu5oY5uN2ORiv2Y2ht
@@ -991,6 +998,27 @@ HwsGXBTVcfXg44RLyL8Lk/2dQxDHNHzAUslJXzPxaHBLmt++2COa2EI1iWlvtznk
 Ok9WP8SOAIj+xdqoiHcC4j72BOVVgiITIJNHrbppZCq6qPR+fgXmXa+sDcGh30m6
 9Wpbr28kLMSHiENCWTdsFij+NQTd5S47H7XTROHnalYDuF1RpS+DpQidT5tUimaT
 JZDr++FjKrnnijbyNF8b98UCAwEAAQ==
+-----END PUBLIC KEY-----`,'alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub': `-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr8s1q88XpuJWLCZALdKj
+lN8wg2ePB2T9aIcaxryYE/Jkmtu+ZQ5zKq6BT3y/udt5jAsMrhHTwroOjIsF9DeG
+e8Y3vjz+Hh4L8a7hZDaw8jy3CPag47L7nsZFwQOIo2Cl1SnzUc6/owoyjRU7ab0p
+iWG5HK8IfiybRbZxnEbNAfT4R53hyI6z5FhyXGS2Ld8zCoU/R4E1P0CUuXKEN4p0
+64dyeUoOLXEWHjgKiU1mElIQj3k/IF02W89gDj285YgwqA49deLUM7QOd53QLnx+
+xrIrPv3A+eyXMFgexNwCKQU9ZdmWa00MjjHlegSGK8Y2NPnRoXhzqSP9T9i2HiXL
+VQIDAQAB
+-----END PUBLIC KEY-----`,'alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub': `-----BEGIN PUBLIC KEY-----
+MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAq0BFD1D4lIxQcsqEpQzU
+pNCYM3aP1V/fxxVdT4DWvSI53JHTwHQamKdMWtEXetWVbP5zSROniYKFXd/xrD9X
+0jiGHey3lEtylXRIPxe5s+wXoCmNLcJVnvTcDtwx/ne2NLHxp76lyc25At+6RgE6
+ADjLVuoD7M4IFDkAsd8UQ8zM0Dww9SylIk/wgV3ZkifecvgUQRagrNUdUjR56EBZ
+raQrev4hhzOgwelT0kXCu3snbUuNY/lU53CoTzfBJ5UfEJ5pMw1ij6X0r5S9IVsy
+KLWH1hiO0NzU2c8ViUYCly4Fe9xMTFc6u2dy/dxf6FwERfGzETQxqZvSfrRX+GLj
+/QZAXiPg5178hT/m0Y3z5IGenIC/80Z9NCi+byF1WuJlzKjDcF/TU72zk0+PNM/H
+Kuppf3JT4DyjiVzNC5YoWJT2QRMS9KLP5iKCSThwVceEEg5HfhQBRT9M6KIcFLSs
+mFjx9kNEEmc1E8hl5IR3+3Ry8G5/bTIIruz14jgeY9u5jhL8Vyyvo41jgt9sLHR1
+/J1TxKfkgksYev7PoX6/ZzJ1ksWKZY5NFoDXTNYUgzFUTOoEaOg3BAQKadb3Qbbq
+XIrxmPBdgrn9QI7NCgfnAY3Tb4EEjs3ON/BNyEhUENcXOH6I1NbcuBQ7g9P73kE4
+VORdoc8MdJ5eoKBpO8Ww8HECAwEAAQ==
 -----END PUBLIC KEY-----`};
 // сегменты gzip подряд (APKINDEX и .apk Alpine): [начало, конец]
 function gzParts(b) {
@@ -1016,9 +1044,9 @@ function tarAll(t, links) { // links — если дан: ещё и символ
   return m;
 }
 const aGet = async (u, max) => { const r = await fetch(u, {signal: AbortSignal.timeout(120000)}); if (!r.ok) throw new Error(new URL(u).host + ': ' + r.status); const b = Buffer.from(await r.arrayBuffer()); if (b.length > (max || 64e6)) throw new Error('слишком большой файл'); return b; };
-// пакет Alpine aarch64: APKINDEX с подписью ключом Alpine → пакет по sha1 управляющей части → данные по sha256 из .PKGINFO; → {V, files: имя → содержимое}
+// пакет Alpine: APKINDEX с подписью ключом Alpine → пакет по sha1 управляющей части → данные по sha256 из .PKGINFO; → {V, files: имя → содержимое}
 async function alpIdx(repo, get = aGet, keys = ALPK) {
-  const B = 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/' + repo + '/aarch64/', idx = await get(B + 'APKINDEX.tar.gz', 8e6), pi = gzParts(idx);
+  const B = 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/' + repo + '/' + ALPA + '/', idx = await get(B + 'APKINDEX.tar.gz', 8e6), pi = gzParts(idx);
   if (pi.length < 2) throw new Error('Alpine: неожиданный формат списка пакетов');
   const sg = Object.entries(tarAll(zlib.gunzipSync(idx.subarray(...pi[0])))).find(([n]) => /^\.SIGN\.RSA(256)?\./.test(n));
   const kn = sg && sg[0].replace(/^\.SIGN\.RSA(256)?\./, ''), alg = sg && /^\.SIGN\.RSA256\./.test(sg[0]) ? 'sha256' : 'sha1';
@@ -1027,7 +1055,7 @@ async function alpIdx(repo, get = aGet, keys = ALPK) {
   return {B, L: ix.split('\n\n').map(x => Object.fromEntries(x.split('\n').map(l => [l.slice(0, 1), l.slice(2)]))).filter(x => x.P)}; }
 async function alpGet(name, get = aGet, keys = ALPK, IX) { const {B, L} = IX || await alpIdx('main', get, keys), bl = L.find(x => x.P === name);
   if (!bl || !/^Q1/.test(bl.C || '')) throw new Error('Alpine: нет ' + name + ' в списке');
-  const apk = await get(B + name + '-' + bl.V + '.apk', 8e6), pa = gzParts(apk);
+  const apk = await get(B + name + '-' + bl.V + '.apk', 64e6), pa = gzParts(apk);
   if (pa.length < 3 || crypto.createHash('sha1').update(apk.subarray(...pa[1])).digest('base64') !== bl.C.slice(2)) throw new Error('Alpine: пакет ' + name + ' не сошёлся со списком');
   const dh = (/^datahash = ([0-9a-f]{64})$/m.exec((tarAll(zlib.gunzipSync(apk.subarray(...pa[1])))['.PKGINFO'] || '').toString()) || [])[1];
   if (!dh || crypto.createHash('sha256').update(apk.subarray(pa[2][0])).digest('hex') !== dh) throw new Error('Alpine: данные пакета ' + name + ' не сошлись');
@@ -1071,8 +1099,11 @@ async function pcPy(say = t => console.log('Python: ' + t), get = aGet, root = P
   await fs.rm(root, {recursive: true, force: true}); await fs.rename(tmp, root); await fs.writeFile(path.join(root, '.ok'), pk.name); return exe; }
 // загрузчик musl (пакет musl Alpine)
 async function muslGet(get = aGet, keys = ALPK, to = path.join(path.dirname(os.homedir()), 'l')) {
-  const {V, files} = await alpGet('musl', get, keys), so = files['lib/ld-musl-aarch64.so.1']; if (!so) throw new Error('Alpine: нет загрузчика в пакете musl');
-  await fs.writeFile(to, so, {mode: 0o755});
+  const {V, files} = await alpGet('musl', get, keys), so = files[MUSLD]; if (!so) throw new Error('Alpine: нет загрузчика в пакете musl');
+  if (A32) { // 32-битный Android 8–10 завершает musl за новые вызовы ядра: загрузчиком программ — musl32.c из приложения, он передаёт управление musl (решение 9и)
+    const m = so.indexOf(Buffer.from('ffffff7ffcffffff', 'hex')); if (m >= 0) so[m + 3] = 0x3f; else console.log('загрузчик musl: маска сигналов не найдена, на Android 8–9 Python может не запуститься'); // musl на время загрузки библиотек закрывает сигналы, и SIGSYS тоже — без ответа загрузчика musl32 Android завершает программу (membarrier); SIGSYS остаётся открытым
+    await fs.writeFile(to + 'm', so, {mode: 0o755}); await fs.copyFile(path.join(path.dirname(process.execPath), 'libdmmmusl.so'), to); await fs.chmod(to, 0o755); }
+  else await fs.writeFile(to, so, {mode: 0o755});
   if (to === path.join(path.dirname(os.homedir()), 'l') && await fs.realpath(LDP).catch(() => '') !== await fs.realpath(to)) throw new Error('загрузчик musl: путь ' + LDP + ' не ведёт в папку DMM Helper (второй профиль Android?)');
   return V;
 }
@@ -1101,10 +1132,10 @@ async function npmGet(meta, want, to, say) {
 // путь загрузчика в программе (PT_INTERP): тот же размер места, остальное не трогается
 async function interp(f, ld) {
   const fh = await fs.open(f, 'r+'); try { const h = Buffer.alloc(64); await fh.read(h, 0, 64, 0);
-    if (h.readUInt32BE(0) !== 0x7f454c46 || h[4] !== 2) throw new Error('не ELF64');
-    const po = Number(h.readBigUInt64LE(32)), ps = h.readUInt16LE(54), pn = h.readUInt16LE(56);
+    if (h.readUInt32BE(0) !== 0x7f454c46 || h[4] !== 1 && h[4] !== 2) throw new Error('не ELF');
+    const b32 = h[4] === 1, po = b32 ? h.readUInt32LE(28) : Number(h.readBigUInt64LE(32)), ps = h.readUInt16LE(b32 ? 42 : 54), pn = h.readUInt16LE(b32 ? 44 : 56);
     for (let i = 0; i < pn; i++) { const p = Buffer.alloc(ps); await fh.read(p, 0, ps, po + i * ps); if (p.readUInt32LE(0) !== 3) continue;
-      const off = Number(p.readBigUInt64LE(8)), sz = Number(p.readBigUInt64LE(32)), w = Buffer.alloc(sz); if (ld.length + 1 > sz) throw new Error('путь загрузчика не помещается');
+      const off = b32 ? p.readUInt32LE(4) : Number(p.readBigUInt64LE(8)), sz = b32 ? p.readUInt32LE(16) : Number(p.readBigUInt64LE(32)), w = Buffer.alloc(sz); if (ld.length + 1 > sz) throw new Error('путь загрузчика не помещается');
       w.write(ld); await fh.write(w, 0, sz, off); return; }
     throw new Error('в программе нет загрузчика'); } finally { await fh.close(); }
 }
@@ -1159,7 +1190,7 @@ async function aiEnv() { const e = {DISABLE_AUTOUPDATER: '1'}; if (DMMAPP) { con
 async function aiLogin(k, device) {
   const L = LOGIN[k] = {st: 'install', msg: '', url: '', alt: '', code: '', t0: Date.now()}, say = m => { L.msg = m; };
   try {
-    if (!aiCan(k)) throw new Error(DMMAPP ? (k === 'gemini' ? 'Gemini CLI на телефоне не работает — подключите Gemini по ключу' : 'Нужна новая версия DMM Helper (сборка 5) — она придёт сама') : 'в Termux вход по подписке — в самом Termux');
+    if (!aiCan(k)) throw new Error(DMMAPP ? (A32 ? 'на 32-битном Android вход по подписке не работает — подключите нейросеть по ключу' : k === 'gemini' ? 'Gemini CLI на телефоне не работает — подключите Gemini по ключу' : 'Нужна новая версия DMM Helper (сборка 5) — она придёт сама') : 'в Termux вход по подписке — в самом Termux');
     if (!await aiOwn(k)) await aiInstall(k, say);
     // вход — в домашнюю папку песочницы (запрос 9, решение 13а, б); Windows — вне контейнера во временной папке, потом копируются только файлы входа (13з)
     const S = await sbxInfo(), inS = S.kind !== 'none', winT = '';
@@ -1431,14 +1462,16 @@ const TXPFX = 'data/data/com.termux/files/usr/', TXSKIP = new Set(['termux-tools
   'adwaita-icon-theme', 'hicolor-icon-theme', 'shared-mime-info', 'desktop-file-utils', 'gsettings-desktop-schemas', 'xkeyboard-config', 'ttf-dejavu', 'fontconfig-utils', 'update-info-dir']);
 const CHR = {st: 'none', msg: '', n: 0, m: 0, mb: 0, all: 0, err: ''}; let chrP = null;
 const txLog = t => { CHR.msg = t; console.log('Браузер для агентов: ' + t); };
+const TXDEB = A32 ? 'debs-arm' : 'debs'; // скачанные пакеты: у каждого процессора — свои
 const txRoot = () => path.join(TXD, 'usr'), txBin = () => path.join(txRoot(), 'lib', 'chromium', 'headless_shell');
 // распаковка xz: busybox из Alpine (пакет busybox-static, подпись списка и sha256 — как у загрузчика musl)
 async function unxzCmd() {
   if (process.env.DMM_UNXZ) return [process.env.DMM_UNXZ, ['-dc']];
   if (UNXZ) return UNXZ;
   const f = path.join(AIDIR, 'busybox');
-  if (!await exists(f)) { txLog('ставлю распаковщик (busybox, Alpine Linux)…'); const {files: fl} = await alpGet('busybox-static'); const b = fl['bin/busybox.static'] || fl['bin/busybox'];
-    if (!b) throw new Error('Alpine: в busybox-static нет bin/busybox.static'); await fs.mkdir(AIDIR, {recursive: true}); await fs.writeFile(f + '.new', b, {mode: 0o755}); await fs.rename(f + '.new', f); }
+  if (!await exists(f)) { txLog('ставлю распаковщик (busybox, Alpine Linux)…'); const pk = A32 ? 'busybox' : 'busybox-static', {files: fl} = await alpGet(pk); const b = fl['bin/busybox.static'] || fl['bin/busybox'];
+    if (!b) throw new Error('Alpine: в пакете ' + pk + ' нет busybox'); if (A32 && !await exists(path.join(path.dirname(os.homedir()), 'l'))) await muslGet(); /* 32 бита — обычный busybox: со своим загрузчиком (решение 9и) */
+    await fs.mkdir(AIDIR, {recursive: true}); await fs.writeFile(f + '.new', b, {mode: 0o755}); if (A32) await interp(f + '.new', LDP); await fs.rename(f + '.new', f); }
   const ls = await new Promise(ok => execFile(f, ['--list'], (e, o) => ok(e ? '' : String(o))));
   if (ls.split(/\s+/).includes('unxz')) return UNXZ = [f, ['unxz', '-c']];
   // в busybox нет unxz — xz из Alpine (пакеты xz и xz-libs) с загрузчиком musl, как у Claude Code (решение 7 запроса 33)
@@ -1450,6 +1483,14 @@ async function unxzCmd() {
   return UNXZ = [x, ['-dc'], {LD_LIBRARY_PATH: xl}];
 }
 let UNXZ = null;
+// программы, которые скачал DMM Helper, — под процессор приложения: поставили 32-битное поверх 64-битного или наоборот — чужие (по заголовку ELF самой программы) убираются
+// и ставятся заново, как в первый раз; ключи и входы остаются (запрос 59, решение 9д)
+const elfAlien = async f => { let d; try { d = await fs.open(f); const b = Buffer.alloc(5), {bytesRead: n} = await d.read(b, 0, 5, 0); return n === 5 && b.readUInt32BE(0) === 0x7f454c46 && b[4] !== (A32 ? 1 : 2); } catch (e) { return false; } finally { if (d) await d.close(); } };
+async function cpuFix() { let n = 0; try { const l = path.join(path.dirname(os.homedir()), 'l'), py = path.join(PYR, 'usr', 'bin', (await fs.readFile(path.join(PYR, '.exe'), 'utf8').catch(() => 'python3')).trim());
+  const L = [[l, l, l + 'm'], [py, PYR], [txBin(), TXD], [path.join(AIDIR, 'busybox')], [path.join(AIDIR, 'xz'), path.join(AIDIR, 'xz'), path.join(AIDIR, 'xzlib')]].concat(Object.keys(AIS).map(k => [path.join(AIBIN, k), path.join(AIBIN, k), path.join(AIDIR, k + '.ver')]));
+  for (const [f, ...del] of L) if (await elfAlien(f)) { for (const x of del.length ? del : [f]) await fs.rm(x, {recursive: true, force: true}); n++; }
+  await fs.rm(path.join(TXD, A32 ? 'debs' : 'debs-arm'), {recursive: true, force: true}); /* недокачанные пакеты под другой процессор */
+  if (n) console.log('DMM Helper под другой процессор: скачанные программы ставятся заново'); } catch (e) { console.log('Проверка программ под процессор: ' + e.message); } return n; }
 // поток в unxz → поток распакованного (ошибка распаковщика — ошибкой)
 async function unxzSpawn() { const [c, a, e] = await unxzCmd(); const p = spawn(c, a, {stdio: ['pipe', 'pipe', 'pipe'], env: Object.assign({}, process.env, e || {})}); let er = ''; p.stderr.on('data', d => { er = (er + d).slice(-400); });
   p.stdin.on('error', () => {}); // распаковщик вышел раньше — ошибка придёт из done, помощник не падает
@@ -1527,13 +1568,13 @@ async function txTar(src, to) {
 }
 // поставить: списки, зависимости, скачивание всех пакетов (готовые — не заново), распаковка, пробный запуск, уборка лишнего
 async function chrInstall() {
-  CHR.st = 'install'; CHR.err = ''; const dd = path.join(TXD, 'debs'); await fs.mkdir(dd, {recursive: true}); await fs.rm(path.join(TXD, 'ok'), {force: true}); // полураспакованный — не готов
+  CHR.st = 'install'; CHR.err = ''; const dd = path.join(TXD, TXDEB); await fs.mkdir(dd, {recursive: true}); await fs.rm(path.join(TXD, 'ok'), {force: true}); // полураспакованный — не готов
   const P = {};
   for (const [u, rel] of TXREPOS) { txLog('список пакетов ' + rel + '…');
     const ir = (await txGet(u + 'dists/' + rel + '/InRelease', 4e6)).toString(), sha = {}; let inS = false;
     for (const l of ir.split('\n')) { if (/^SHA256:/.test(l)) { inS = true; continue; } if (inS && !/^ /.test(l)) inS = false; if (inS) { const f = l.trim().split(/\s+/); if (f.length === 3) sha[f[2]] = f[0]; } }
     // список пакетов: репозиторий Termux теперь собирает aptly (видно 24.12.2026) — Packages.xz в нём нет, есть Packages.gz, .bz2 и без сжатия; берётся первый, какой есть
-    const pb = 'main/binary-aarch64/Packages', px = ['.xz', '.gz', ''].map(e => pb + e).find(f => sha[f]);
+    const pb = 'main/binary-' + TXA + '/Packages', px = ['.xz', '.gz', ''].map(e => pb + e).find(f => sha[f]);
     if (!px) throw new Error(rel + ': в InRelease нет списка пакетов ' + pb + (ir.includes('-----BEGIN PGP SIGNED MESSAGE-----') ? '' : ' (ответ сервера — не InRelease: ' + ir.slice(0, 80).replace(/\s+/g, ' ') + ')'));
     const xb = await txGet(u + 'dists/' + rel + '/' + px, 64e6); if (crypto.createHash('sha256').update(xb).digest('hex') !== sha[px]) throw new Error(rel + ': список пакетов не совпал с InRelease (sha256)');
     const m = txPkgs((px.endsWith('.xz') ? await unxzBuf(xb) : px.endsWith('.gz') ? zlib.gunzipSync(xb) : xb).toString()); for (const [k, v] of Object.entries(m)) { v._repo = u; if (!P[k]) P[k] = v; } }
@@ -2784,7 +2825,7 @@ async function netDevs() {
   return [me].concat(Object.entries(cfg.net.peers || {}).map(([id, p]) => ({id, name: p.name, url: p.own || p.url, cf: p.url, via: VIA[id] || '', online: Date.now() - (SEEN[id] || 0) < 45000})));
 }
 async function netMsg() { return JSON.stringify({id: cfg.net.id, name: await myName(), url: NET.url, at: netAt(), ts: Date.now(), own: isRelay() ? '' : cfg.own || '', lan: lanUrls(), rns: RNSX.up ? RNSX.hash : '',
-  peers: Object.entries(cfg.net.peers || {}).map(([id, p]) => ({id, name: p.name, url: p.url, at: p.at, own: p.own || '', lan: p.lan || [], rns: p.rns || ''})), gone: cfg.net.gone || {}, dv: dataDv(), fv: Object.keys(FILES)}); }
+  peers: Object.entries(cfg.net.peers || {}).map(([id, p]) => ({id, name: p.name, url: p.url, at: p.at, own: p.own || '', lan: p.lan || [], rns: p.rns || ''})), gone: cfg.net.gone || {}, dv: dataDv(), hd: Object.keys(DHOLD).filter(dataHeld), fv: Object.keys(FILES)}); }
 // сообщение устройства сети {m, s}: подпись ключом сети и время (±2 мин); верное — адреса в свой список; direct — от самого устройства (оно в сети)
 function netGot(j, direct) {
   if (!netOn() || !j || typeof j.m !== 'string' || !same(j.s, hm(cfg.net.key, 'peer|' + j.m))) return null;
@@ -2850,16 +2891,18 @@ function lanStart() {
 }
 const lanStop = () => { if (lanSrv) { lanSrv.close(); lanSrv = null; lanUp = false; } };
 // сообщение устройству сети: адреса по порядку — домашняя сеть, свой постоянный, Cloudflare; через какой ответило — в VIA (видно странице)
-async function netPeer(id, p, pth, b, ms) { // ms — сколько ждать ответа (части файлов — дольше)
-  if (RNSX.up && p.rns) { try { const j = await rnsReq(p.rns, pth, b, ms); VIA[id] = 'rns'; return j; } catch (e) { if (rnsAll()) throw e; } } // Reticulum; у всех он есть — HTTP не пробуется
-  const tries = (p.lan || []).map(u => ['lan', u]).concat(p.own ? [['own', p.own]] : [], [['cf', p.url]]); let err;
-  for (const [k, u] of tries) { try { const j = k === 'lan' ? await lanPost(u, pth, b, ms) : await netPost(u, pth, b, ms); VIA[id] = k; return j; } catch (e) { err = e; } }
+const NADR = {}; // адрес HTTP, по которому устройство ответило в последнем обмене адресами
+async function netPeer(id, p, pth, b0, ms) { // ms — сколько ждать ответа (части файлов — дольше); b0 — сообщение или функция: подписать заново для каждого адреса
+  const b = () => typeof b0 === 'function' ? b0() : b0, hms = ms && Math.min(ms, 280000); // по HTTP один запрос — не дольше 5 минут: Node.js обрывает и приём, и ожидание ответа
+  if (RNSX.up && p.rns) { try { const j = await rnsReq(p.rns, pth, b(), ms); VIA[id] = 'rns'; return j; } catch (e) { if (rnsAll()) throw e; } } // Reticulum; у всех он есть — HTTP не пробуется
+  const tries = (p.lan || []).map(u => ['lan', u]).concat(p.own ? [['own', p.own]] : [], [['cf', p.url]]); let err; if (ms) tries.sort((a, b) => (b[1] === NADR[id]) - (a[1] === NADR[id])); // долгая передача — с адреса, выбранного последним обменом адресами (запрос 8, решение 3)
+  for (const [k, u] of tries) { try { const j = k === 'lan' ? await lanPost(u, pth, b(), hms) : await netPost(u, pth, b(), hms); VIA[id] = k; if (!ms) NADR[id] = u; return j; } catch (e) { err = e; } }
   throw err || new Error('нет адреса');
 }
 async function netTalk() {
   if (!netOn() || !(NET.url || cfg.own || lanUp)) return;
-  const m = await netMsg(), b = {m, s: hm(cfg.net.key, 'peer|' + m)};
-  await Promise.all(Object.entries(cfg.net.peers || {}).map(([id, p]) => netPeer(id, p, '/net/peer', b).then(j => { const m = netGot(j, true); if (m) { dataSync(id, p, m.dv); fileSync(id, p, m.fv); } }, () => {})));
+  const m = await netMsg(), b = {m, s: hm(cfg.net.key, 'peer|' + m)}, t0 = Date.now();
+  await Promise.all(Object.entries(cfg.net.peers || {}).map(([id, p]) => netPeer(id, p, '/net/peer', b).then(j => { const m = netGot(j, true); if (m) { peerMs(id, Date.now() - t0); dataSync(id, p, m.dv, m.hd); fileSync(id, p, m.fv); } }, () => {})));
 }
 setInterval(netTalk, 15000).unref();
 // запросы без подключения страницы: вход по паролю, соль сети (для «Добавить в сеть»), сообщения устройств
@@ -2876,9 +2919,11 @@ async function netApi(pth, b, o) {
     const m = await netMsg(); return [200, {m, s: hm(cfg.net.key, 'peer|' + m)}];
   }
   if (pth === '/net/data') { const m = dataOpen(b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
-    for (const x of m.items || []) dataKeep(x.id, x.ts, x.data, x.keep); return [200, {ok: true}]; }
+    for (const x of m.items || []) dataKeep(x.id, x.ts, x.data, x.keep);
+    const ids = (m.items || []).map(x => String(x.id)).filter(k => DATA[k]), to = Array.isArray(m.to) ? m.to.map(String) : null; if (to) { dataHold(ids, +m.hold); if (to.length) dataChain(ids, to).catch(() => {}); } // передать дальше по цепочке (запрос 8, решение 1)
+    return [200, {ok: true, fwd: !!to}]; }
   if (pth === '/net/srv') { const m = srvOpen('srv', b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
-    if (m.k === 'beat') { const s = SRV.get(String(m.id)); if (s && !(s.gone || {})[String(m.by)]) s.beats[String(m.by)] = Date.now(); } /* ушедшую вкладку пересланная отметка не «оживляет» (запрос 60, решение 2) */ else if (m.k === 'go' || m.k === 'back') { const s = SRV.get(String(m.id)); if (s) srvGoMark(s, String(m.by || ''), m.k === 'go', m.ready); } else if (m.k === 'ask') { const s = SRV.get(String(m.id)); if (s && s.data) srvShare(s); } else if (m.k === 'copy' && m.b) await srvPut(m.b, m.o, m.b.by ? String(m.b.by) : 'dev:' + m.from); else if (m.k === 'say') { const s = SRV.get(String(m.id)), mid = String(m.m || ''); if (s && !(mid && (s.sayd || {})[mid])) { if (mid) s.sayd = Object.fromEntries(Object.entries(Object.assign({}, s.sayd, {[mid]: Date.now()})).filter(([, v]) => Date.now() - v < 864e5)); s.cmd = (s.cmd || []).concat([{c: 'say', d: String(m.d || ''), text: String(m.text || '').slice(0, 100000), to: m.to, here: true}]); await srvKeep(s); } } // сообщение виджета с телефона (запрос 50, решение 4, м1): на диск — подтверждение ответом
+    if (m.k === 'beat') { const s = SRV.get(String(m.id)); if (s && !(s.gone || {})[String(m.by)]) s.beats[String(m.by)] = Date.now(); } /* ушедшую вкладку пересланная отметка не «оживляет» (запрос 60, решение 2) */ else if (m.k === 'go' || m.k === 'back') { const s = SRV.get(String(m.id)); if (s) srvGoMark(s, String(m.by || ''), m.k === 'go', m.ready); } else if (m.k === 'ask') { const s = SRV.get(String(m.id)); if (s && s.data) srvShare(s); } else if (m.k === 'copy' && m.b) await srvPut(m.b, m.o, m.b.by ? String(m.b.by) : 'dev:' + m.from, m.b.net); else if (m.k === 'say') { const s = SRV.get(String(m.id)), mid = String(m.m || ''); if (s && !(mid && (s.sayd || {})[mid])) { if (mid) s.sayd = Object.fromEntries(Object.entries(Object.assign({}, s.sayd, {[mid]: Date.now()})).filter(([, v]) => Date.now() - v < 864e5)); s.cmd = (s.cmd || []).concat([{c: 'say', d: String(m.d || ''), text: String(m.text || '').slice(0, 100000), to: m.to, here: true}]); await srvKeep(s); } } // сообщение виджета с телефона (запрос 50, решение 4, м1): на диск — подтверждение ответом
     return [200, {ok: true}]; }
   if (pth === '/net/fwd') { const m = dataOpen(b), x = m && (m.items || [])[0]; if (!x || typeof x.p !== 'string' || FWDS.has(b.s)) { netBad(); return [403, {error: 'неверный пароль сети'}]; } FWDS.set(b.s, Date.now()); // запрос страницы через её помощника (решение 2б): тот же путь, тот же токен сети
     if (!netTokOk(String(x.tok || ''), String(x.o || ''))) return [200, dataPack([{c: 401, j: {error: 'страница не вошла в сеть устройств'}}])];
@@ -2888,7 +2933,7 @@ async function netApi(pth, b, o) {
   if (pth === '/net/file/get') { const m = dataOpen(b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; } const x = (m.items || [])[0] || {};
     try { return [200, dataPack([await fileRead(fId(x.id), +x.part || 0)])]; } catch (e) { return [404, {error: String(e.message)}]; } }
   if (pth === '/net/data/get') { const m = dataOpen(b); if (!m) { netBad(); return [403, {error: 'неверный пароль сети'}]; }
-    return [200, dataPack((m.items || []).map(String).filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data, keep: DATA[k].keep || []})))]; }
+    return [200, dataPack((m.items || []).map(String).filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data, keep: DATA[k].keep || []})), {ms: Math.min(+m.ms || 0, 3600000)})]; }
   return null;
 }
 H['/net'] = async () => ({on: netOn(), id: cfg.net.id, devices: netOn() ? await netDevs() : []});
@@ -2917,24 +2962,54 @@ async function pageVia(b, o, tok) { const to = String(b.to || ''), pth = String(
   const p = (cfg.net.peers || {})[to]; if (!p) return [404, {error: 'нет такого устройства в сети'}];
   let r; try { r = dataOpen(await netPeer(to, p, '/net/fwd', dataPack([{p: pth, b: b.body && typeof b.body === 'object' ? b.body : {}, o, tok}]), 300000)); } catch (e) { return [502, {error: 'нет связи с устройством ' + (p.name || to) + ': ' + String((e && e.message) || e), down: true}]; }
   const x = r && (r.items || [])[0]; return x ? [+x.c || 200, x.j || {}] : [502, {error: 'устройство ' + (p.name || to) + ' ответило неверно', down: true}]; }
-const dataPack = items => { const m = JSON.stringify({from: cfg.net.id, ts: Date.now(), items}); return {m, s: hm(cfg.net.key, 'data|' + m)}; };
+const dataPack = (items, add) => { const m = JSON.stringify(Object.assign({from: cfg.net.id, ts: Date.now(), items}, add)); return {m, s: hm(cfg.net.key, 'data|' + m)}; };
 function dataOpen(j) {
   if (!netOn() || !j || typeof j.m !== 'string' || !same(j.s, hm(cfg.net.key, 'data|' + j.m))) return null;
   let m; try { m = JSON.parse(j.m); } catch (e) { return null; }
-  return Math.abs(Date.now() - +m.ts) > 120000 || m.from === cfg.net.id ? null : m;
+  return Math.abs(Date.now() - +m.ts) > 120000 + Math.min(+m.ms || 0, 3600000) || m.from === cfg.net.id ? null : m; // ms — срок долгой передачи (подписан): время идёт и пока сообщение передаётся (запрос 8, решение 3)
 }
-const dataSend = (id, p, ids) => netPeer(id, p, '/net/data', dataPack(ids.filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data, keep: DATA[k].keep || []})))).catch(() => {});
+const dataSend = (id, p, ids, add, ms) => netPeer(id, p, '/net/data', () => dataPack(ids.filter(k => DATA[k]).map(k => ({id: k, ts: DATA[k].ts, data: DATA[k].data, keep: DATA[k].keep || []})), Object.assign({ms: ms || 0}, add)), ms).catch(() => null);
+// рассылка по цепочке (запрос 8, решения 1–3): отдать сразу k устройствам и назвать каждому, кому из оставшихся он передаёт дальше; k — одному, двоим или троим, как быстрее.
+// PMS — измерено по обмену: время ответа (мс) и скорость (байт/мс) устройства, среднее; DHOLD — снимок идёт по цепочке: сверка (dataSync) его не трогает до этого времени
+const PMS = {}, DHOLD = {}, GIVE = {}, ASKS = new Set(), avg = (a, b) => a ? a * .7 + b * .3 : b, dataHeld = k => DHOLD[k] > Date.now();
+function peerMs(id, ms, size) { const x = PMS[id] || (PMS[id] = {}); if (!size) x.l = avg(x.l, Math.max(1, ms)); else if (size > 50000 && ms > (x.l || 0)) x.b = avg(x.b, size / (ms - (x.l || 0))); }
+function dataHold(ids, ms) { const t = Date.now() + Math.min(Math.max(+ms || 0, 5000), 600000); ids.forEach(k => { DHOLD[k] = Math.max(DHOLD[k] || 0, t); }); }
+// время рассылки size байт на n устройств, когда каждый отдаёт сразу k: за шаг данные есть у (k+1) раз большего числа устройств, шаг — ответ + k × размер ÷ скорость
+function chainPlan(n, size, l, b) { let best = null; for (let k = 1; k <= Math.min(3, n); k++) { let r = 0; while ((k + 1) ** r < n + 1) r++; const step = l + k * size / b, ms = r * step; if (!best || ms < best.ms) best = {k, ms, step}; } return best; }
+const dataSize = ids => ids.reduce((s, k) => s + (DATA[k] ? Buffer.byteLength(DATA[k].data) : 0), 0);
+// срок передачи size байт устройству k: втрое больше расчётного времени и 10 с, не меньше 15 с (расчёт — по скорости этого устройства, не быстрее step); dataSlow — не уложилось: скорость не выше той, что вышла, следующий срок длиннее (до 50 КБ — не считается: такой снимок о скорости не говорит)
+const dataMs = (k, size, step = 0) => { const x = PMS[k] || {}; return Math.min(3600000, Math.max(15000, 3 * Math.max(step, (x.l || 100) + size / (x.b || 1000)) + 10000)); };
+const dataSlow = (k, size, dt) => { if (size <= 50000) return; const y = PMS[k] || (PMS[k] = {}); y.b = Math.min(y.b || 1000, size / dt); };
+// отдать снимки ids устройству k, когда сразу отдаётся n устройствам; GIVE — сколько отдач ему идёт: сверка в это время не отдаёт
+async function dataGive(k, p, ids, add, n = 1, step = 0) {
+  const size = dataSize(ids) * n, ms = dataMs(k, size, step), t0 = Date.now(); GIVE[k] = (GIVE[k] || 0) + 1; let r; try { r = await dataSend(k, p, ids, add, ms); } finally { GIVE[k]--; } const dt = Date.now() - t0;
+  if (r && r.ok) peerMs(k, dt, size); else if (dt >= Math.min(ms, 280000) - 1000) dataSlow(k, size, dt);
+  return r; }
+async function dataChain(ids, to) {
+  const P = cfg.net.peers || {}, on = k => Date.now() - (SEEN[k] || 0) < 45000, all = [...new Set(to)].filter(k => P[k]); if (!all.length || !netOn()) return;
+  all.filter(k => !on(k)).forEach(k => dataGive(k, P[k], ids, {to: [], hold: 0})); // не на связи — отдельно, цепочка их не ждёт
+  const size = dataSize(ids), mean = (L, d) => L.length ? L.reduce((s, x) => s + x, 0) / L.length : d;
+  let L = all.filter(on).sort((x, y) => ((PMS[x] || {}).l || 100) + size / ((PMS[x] || {}).b || 1000) - ((PMS[y] || {}).l || 100) - size / ((PMS[y] || {}).b || 1000)); // быстрые — первыми: они передают дальше
+  while (L.length) {
+    const pl = chainPlan(L.length, size, mean(L.map(k => (PMS[k] || {}).l).filter(Boolean), 100), mean(L.map(k => (PMS[k] || {}).b).filter(Boolean), 1000));
+    dataHold(ids, 2 * pl.ms); const heads = L.slice(0, pl.k), part = Array.from({length: pl.k + 1}, () => []); L.slice(pl.k).forEach((k, i) => part[i % (pl.k + 1)].push(k)); L = part[0]; // part[0] — своя часть
+    await Promise.all(heads.map(async (k, i) => { const r = await dataGive(k, P[k], ids, {to: part[i + 1], hold: 2 * pl.ms}, pl.k, pl.step);
+      if (!(r && r.ok && r.fwd)) L.push(...part[i + 1]); })); // не ответил или прежний помощник — его часть отдаётся отсюда
+  }
+}
 // обмен адресами принёс dv устройства: у кого новее — тот и отдаёт
-async function dataSync(pid, p, dv) {
+async function dataSync(pid, p, dv, hd) { const hs = new Set(Array.isArray(hd) ? hd : []); // hd — снимки, которые у того устройства сейчас идут по цепочке
   if (!netOn() || !dv || typeof dv !== 'object') return;
-  const mine = Object.keys(DATA).filter(k => !(+dv[k] >= DATA[k].ts)), want = Object.keys(dv).filter(k => /^b[0-9a-z]{6,40}$/.test(k) && +dv[k] > ((DATA[k] || {}).ts || 0));
-  if (mine.length) await dataSend(pid, p, mine);
-  if (want.length) { const r = dataOpen(await netPeer(pid, p, '/net/data/get', dataPack(want)).catch(() => null)); if (r) for (const x of r.items || []) dataKeep(x.id, x.ts, x.data, x.keep); }
+  const mine = Object.keys(DATA).filter(k => !dataHeld(k) && !(+dv[k] >= DATA[k].ts)), want = Object.keys(dv).filter(k => /^b[0-9a-z]{6,40}$/.test(k) && !hs.has(k) && +dv[k] > ((DATA[k] || {}).ts || 0));
+  if (mine.length && !GIVE[pid]) await dataGive(pid, p, mine); // ему ещё передаётся прошлое — вторую отдачу не начинать
+  if (want.length && !ASKS.has(pid)) { ASKS.add(pid); const size = dataSize(want) || 1e6, ms = dataMs(pid, size), t0 = Date.now(); let r = null; // размер чужого снимка — как у своего прежнего, нет его — 1 МБ
+    try { r = dataOpen(await netPeer(pid, p, '/net/data/get', () => dataPack(want, {ms}), ms)); } catch (e) { if (Date.now() - t0 >= Math.min(ms, 280000) - 1000) dataSlow(pid, size, Date.now() - t0); } finally { ASKS.delete(pid); }
+    if (r) for (const x of r.items || []) dataKeep(x.id, x.ts, x.data, x.keep); }
 }
 H['/data/put'] = async b => {
   const id = dataId(b.id), ok = dataKeep(id, b.ts, b.data, b.keep);
-  if (ok && netOn()) Object.entries(cfg.net.peers || {}).forEach(([k, p]) => dataSend(k, p, [id]));
-  return {ok, ts: (DATA[id] || {}).ts || 0};
+  const to = ok && netOn() ? Object.keys(cfg.net.peers || {}) : []; if (to.length) dataChain([id], to).catch(() => {});
+  return {ok, ts: (DATA[id] || {}).ts || 0, fwd: to, hold: to.length ? Math.max(0, (DHOLD[id] || 0) - Date.now()) : 0}; // fwd — кому снимок уйдёт отсюда: страница им сама не кладёт (запрос 8, решение 1)
 };
 H['/data/get'] = async b => { const have = b.have && typeof b.have === 'object' ? b.have : {};
   return {items: Object.entries(DATA).filter(([k, x]) => x.ts > (+have[k] || 0)).map(([k, x]) => ({id: k, ts: x.ts, data: x.data}))}; };
@@ -3014,17 +3089,19 @@ H['/net/pair'] = async (b, o) => { const op = String(b.op || 'st');
 H['/net/forget'] = async b => { const id = String(b.id || ''); if (!netOn() || id === cfg.net.id) throw new Error('нет такого устройства в сети');
   (cfg.net.gone || (cfg.net.gone = {}))[id] = Date.now(); delete (cfg.net.peers || {})[id]; await saveCfg(); return {ok: true}; };
 // создать сеть или сменить пароль сети из окна (запрос 57, решение 4): смена — выход из прежней сети и новая сеть с новым паролем; при работе диалогов этого устройства — нельзя
+// другая сеть или никакой: новый id; копии работ, пришедшие из прежней сети, прав на устройства новой не получают — вкладка сайта, вошедшего в неё, вернёт их сама (запрос 30, решение 26г)
+async function netNew() { cfg.net = {id: crypto.randomBytes(8).toString('hex')}; for (const s of SRV.values()) if (s.net) { s.net = false; await srvKeep(s); } }
 async function winNet(op, p) { if (p.length < 8) throw new Error('пароль сети — от 8 знаков');
   if (op === 'ifac') { if (!netOn()) throw new Error('сети ещё нет — создайте её'); if (!same((await netSec(p, cfg.net.salt)).hash, cfg.net.hash)) throw new Error('пароль сети не тот'); await rnsSetKey(p); return {ok: true}; } // после обновления — один раз: ключ доступа к каналам Reticulum (решение 2е)
   if (op === 'set') { if (netOn()) throw new Error('это устройство уже в сети устройств'); }
   else if (op === 'renew') { if (!netOn()) throw new Error('сети ещё нет — создайте её');
     if ([...SRV.values()].some(s => srvMine(s).length)) throw new Error('на этом устройстве идёт работа диалогов: дождитесь конца или остановите её');
-    lanStop(); rnsStop(); cfg.net = {id: crypto.randomBytes(8).toString('hex')}; }
+    lanStop(); rnsStop(); await netNew(); }
   else throw new Error('нет такого действия');
   Object.assign(cfg.net, await netSec(p, crypto.randomBytes(16).toString('hex')), {peers: {}, gone: {}}); await saveCfg(); lanStart(); await rnsSetKey(p); console.log(op === 'set' ? 'Сеть устройств создана в окне помощника' : 'Пароль сети сменён в окне помощника: новая сеть'); return {ok: true}; }
 H['/net/off'] = async (b, o) => {
   if ((await ask(o, 'net', 'Выйти из сети устройств', 'Страница: ' + o + '\nПароль сети на этом устройстве будет стёрт; страницы, вошедшие по паролю, к нему больше не подключатся', '')) === 'deny') throw new Error('запрещено пользователем');
-  cfg.net = {id: crypto.randomBytes(8).toString('hex')}; await saveCfg(); lanStop(); rnsStop(); return {ok: true};
+  await netNew(); await saveCfg(); lanStop(); rnsStop(); return {ok: true};
 };
 // окно помощника (WPORT) — только на этом устройстве и только своё: сайт его не читает и не нажимает
 async function win(req, res, u, origin) {
@@ -3117,7 +3194,7 @@ async function win(req, res, u, origin) {
     const lg = {}; for (const [k, L] of Object.entries(LOGIN)) lg[k] = {st: L.st, msg: L.msg, url: L.url, alt: L.code || Date.now() - (L.t0 || 0) > (L.url ? 60000 : 20000) ? L.alt : '', code: L.code};
     const can = {}; for (const k of Object.keys(AIS)) can[k] = aiCan(k); const ver = {}; for (const k of Object.keys(AIS)) ver[k] = (await fs.readFile(path.join(AIDIR, k + '.ver'), 'utf8').catch(() => '')).trim();
     const latest = {}, upd = {}; for (const k of Object.keys(AIS)) if (can[k] && ver[k]) { latest[k] = aiLatest(k); upd[k] = !!latest[k] && verNew(latest[k], ver[k]); } /* новая версия есть — кнопка «Обновить» (решение 11) */
-    return send(res, 200, {app: DMMAPP, apk: APKV, can, ver, latest, upd, login: lg, logged: cfg.aiLogin || {}, sub: await aiList(), conns: AKEYS.conns.map(c => ({name: c.name, kind: c.kind, url: c.url, fmt: c.fmt, model: c.model || '', models: c.models || [], has: !!c.key}))}); }
+    return send(res, 200, {app: DMMAPP, apk: APKV, can, ver, latest, upd, login: lg, logged: await aiIn(), sub: await aiList(), conns: AKEYS.conns.map(c => ({name: c.name, kind: c.kind, url: c.url, fmt: c.fmt, model: c.model || '', models: c.models || [], has: !!c.key}))}); }
   if (u.pathname === '/ais/set' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'});
     const k = KDEF[b.kind] ? b.kind : 'other', d = KDEF[k] || {}, name = k === 'other' ? String(b.name || '').trim() : d.name;
     if (!/^[^\n<>]{1,40}$/.test(name)) return send(res, 400, {error: 'нужно название до 40 знаков'});
@@ -3182,7 +3259,7 @@ async function apiDo(pth, b, o, tok, post) {
     code = ''; const t = crypto.randomBytes(24).toString('hex'); cfg.tokens[t] = {origin: o, at: new Date().toISOString()}; await saveCfg(); console.log('Подключена страница ' + o); return [200, {token: t}]; }
   if (!paired) return [401, {error: 'страница не подключена: введите код из окна помощника'}];
   const h = H[pth]; if (!h || !post) return [404, {error: 'нет такого действия'}];
-  return [200, await h(b, o)];
+  return [200, await h(b, o, netTokOk(tok, o))]; // третье — сайт вошёл в сеть паролем (запрос 30, решение 26г)
 }
 // ---------- интерфейс DMM на помощнике (запрос 33, уточнение 18.12.2026 (4)): страница кладёт сюда свой код (agents.html и vendor — запрос 30, решение 17),
 // помощник отдаёт его по своему интернет-адресу: с незнакомого устройства интерфейс открывают прямо с помощника и входят в сеть паролем
@@ -3406,7 +3483,7 @@ async function engStart(s) { let code; try { code = await fs.readFile(path.join(
   p.on('message', m => { if (m && m.up === 1) { x.up = true; if (ENG && x.sha === ENG.sha256) ENG_FAIL = 0; } }); // код движка выполнился: файл рабочий
   p.on('message', async m => { if (!m || typeof m.r !== 'number' || typeof m.p !== 'string' || !m.p.startsWith('/')) return; const y = SRV_P.get(s.id); if (!y || y.p !== p) return;
     const [c, j] = await srvSelf([s.id, y], false, s, m.p, m.b && typeof m.b === 'object' ? m.b : {});
-    try { p.send(c === 200 ? {r: m.r, b: j} : {r: m.r, err: String((j && j.error) || ('ошибка ' + c))}); } catch (e) {} });
+    try { p.send(c === 200 ? {r: m.r, b: j} : {r: m.r, err: String((j && j.error) || ('ошибка ' + c)), c, j}); } catch (e) {} });
   const [, boot] = await srvSelf([s.id, x], true, s, '/boot', {});
   try { p.send({code: code.toString('utf8'), boot, allow: engAllow(s)}); } catch (e) { srvClose(s.id); return false; }
   console.log('Сохранение «' + (s.name || s.id) + '»: работа идёт на этом устройстве (движок DMM ' + ENG.v + ')'); return true; }
@@ -3457,7 +3534,7 @@ async function wsayTick0(s) { const me = srvMe(), t = Date.now(); let ch = false
     if (!P.drop) keep.add(P); }
   s.wsay = s.wsay.filter(P => !L0.includes(P) || keep.has(P)); if (ch) { await srvKeep(s); srvShare(s); } } // пришедшие во время обхода остаются
 const srvUnpark = (s, id) => { s.cmd = (s.cmd || []).filter(c => !(c.c === 'park' && c.d === id)); }; // работа диалога снова здесь — старая команда «отпустить» по нему не нужна
-const srvShare = s => srvTell(s, 'copy', {b: {id: s.id, name: s.name, time: s.time, ver: s.ver, devs: s.devs, dd: s.dd, pref: s.pref, hold: !!s.hold, fin: s.fin, data: s.data, cfg: s.cfg, tq: s.tq || [], wqd: s.wqd || {}, give: s.give || []}, o: s.o}); // копия устройства — остальным устройствам работы
+const srvShare = s => srvTell(s, 'copy', {b: {id: s.id, name: s.name, time: s.time, ver: s.ver, devs: s.devs, dd: s.dd, pref: s.pref, hold: !!s.hold, fin: s.fin, data: s.data, cfg: s.cfg, tq: s.tq || [], wqd: s.wqd || {}, give: s.give || [], net: !!s.net}, o: s.o}); // копия устройства — остальным устройствам работы
 // данные копии (решение 23): у снимка работы — кто её ведёт (ck.by) и с какого времени (ck.at). Двое взяли одну работу — остаётся тот, кто взял позже; ход работы
 // того же владельца обновляет только он сам; без снимка (кончил или остановил) — только от того, кто её вёл; снимок запуска, начатого до итога устройства (fin), итог не затирает.
 // Работу этого устройства взял другой — открытая страница-сервер её отпускает
@@ -3652,7 +3729,7 @@ function srvMerge(s, data, from) { const F = s.fin || (s.fin = {}), ft = id => +
   { const x = SRV_P.get(s.id); if (x && x.led) lost.forEach(id => x.led.delete(id)); }
   if (lost.length && (SRV_P.has(s.id) || SRV_ST.has(s.id))) s.cmd = (s.cmd || []).concat(lost.map(id => ({c: 'park', d: id})));
   return d; }
-async function srvPut(b, o, from) {
+async function srvPut(b, o, from, nt) {
   const id = srvId(b.id), s0 = SRV.get(id), s = s0 || {id, cmd: [], beats: {}};
   wqTake(s, b); const wh0 = Object.keys(WPL).length && s.data ? wdgHashes(s.data) : null; if (b.data && typeof b.data === 'object') s.data = wqApply(s, srvMerge(s, b.data, from || String(b.by || ''))); // ждущие записи виджетов — поверх (запрос 50, решение 4, м15)
   if (wh0 && s.data) { const wh1 = wdgHashes(s.data), ch = Object.keys(WPL).filter(w => wh0[w] !== undefined && wh1[w] !== wh0[w]); if (ch.length) wdgSoon(id, ch); } // у виджета на экране изменились строки его таблиц или он сам — снимок этого виджета через 30 с (пункт з)
@@ -3663,11 +3740,12 @@ async function srvPut(b, o, from) {
   if (b.dd && typeof b.dd === 'object') s.dd = Object.fromEntries(Object.entries(b.dd).slice(0, 200).map(([k, v]) => [String(k), (Array.isArray(v) ? v : []).map(String).slice(0, 20)])); // устройства работы каждого диалога
   if (!String(from || '').startsWith('dev:')) s.hold = !!b.hold; else if (b.hold != null) s.hold = !!b.hold;
   if (b.pref && typeof b.pref === 'object') s.pref = Object.fromEntries(Object.entries(b.pref).slice(0, 200).map(([k, v]) => [String(k), String(v)])); // «Конкретное устройство» правила диалога: id устройства сети
-  if (o) s.o = o; s.beats = s.beats || {}; { const bk = from || String(b.by || 'tab'); if (!(s.gone || {})[bk]) s.beats[bk] = Date.now(); } s.done = false; // копия ушедшей вкладки её «на связи» не делает (запрос 60)
+  if (o) { s.o = o; if (nt != null) s.net = !!nt; /* копия от помощника прежней версии о сети не говорит — как было */ } s.beats = s.beats || {}; // net — сайт вошёл в сеть паролем: его работе доступны остальные устройства (решение 26г)
+  { const bk = from || String(b.by || 'tab'); if (!(s.gone || {})[bk]) s.beats[bk] = Date.now(); } s.done = false; // копия ушедшей вкладки её «на связи» не делает (запрос 60)
   SRV.set(id, s); await srvKeep(s); return s; }
-H['/srv/copy'] = async (b, o) => { if (!(await srvCan())) throw new Error('на этом устройстве нет движка DMM и браузера для работы без окна');
-  const s = await srvPut(b, o); const page = engFits(s); // движок этого формата данных есть — код страницы не нужен
-  srvTell(s, 'copy', {b: {id: s.id, name: s.name, time: s.time, ver: s.ver, by: s.by, devs: s.devs, dd: s.dd, pref: s.pref, hold: !!s.hold, fin: s.fin, data: s.data, cfg: s.cfg}, o});
+H['/srv/copy'] = async (b, o, nt) => { if (!(await srvCan())) throw new Error('на этом устройстве нет движка DMM и браузера для работы без окна');
+  const s = await srvPut(b, o, '', !!nt); const page = engFits(s); // движок этого формата данных есть — код страницы не нужен
+  srvTell(s, 'copy', {b: {id: s.id, name: s.name, time: s.time, ver: s.ver, by: s.by, devs: s.devs, dd: s.dd, pref: s.pref, hold: !!s.hold, fin: s.fin, data: s.data, cfg: s.cfg, net: !!s.net}, o});
   return {ok: true, page}; };
 H['/srv/tv'] = async b => { const s = SRV.get(srvId(b.id)); if (s) wqClean(s); return s ? {tv: RowMerge.tv(s.data), tq: s.tq || [], give: (s.give || []).map(g => ({q: g.q, d: g.d, dev: g.dev, at: g.at, seen: g.seen}))} : {none: true}; };
 // вкладка применила или отклонила записи виджетов (м20, м22) и увидела просьбу отдать работу (м1)
@@ -3808,11 +3886,12 @@ async function srvLocal(req, res, u) {
   if (!s || req.method !== 'POST') return send(res, 403, {error: 'нет доступа'});
   const b = await body(req), pth = u.pathname.replace(/^\/srv\/self/, '');
   const [c, j] = await srvSelf(ent, !!tent, s, pth, b); return send(res, c, j); }
+const srvActs = a => !(a.startsWith('/srv/') || a.startsWith('/net') || a.startsWith('/page/') || a.startsWith('/data/')) && !!H[a]; // что движку можно на своём и на других устройствах
 // действия страницы-сервера или движка помощника (запрос 46, решение 3) со своей копией s: ent — её запуск, first — первый boot (по билету или при запуске движка)
 async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent = first; if (process.env.DMM_PAGE_LOG && pth !== '/cmd' && pth !== '/beat') console.log('Страница движка: запрос ' + pth);
   try {
     if (pth === '/boot') { const led = ent[1].led || (ent[1].led = new Set()); srvMine(s).forEach(D => { if (tent || D.id === String(b.d || '')) led.add(D.id); }); // страница получила этот снимок — дальше она ведёт диалог
-      return R(200, Object.assign({id: s.id, name: s.name, time: s.time, data: s.data, cfg: s.cfg || {}, dev: cfg.net.id}, tent ? {key: ent[1].key} : {})); }
+      return R(200, Object.assign({id: s.id, name: s.name, time: s.time, data: s.data, cfg: s.cfg || {}, dev: cfg.net.id, via: !!s.net && netOn()}, tent ? {key: ent[1].key} : {})); }
     if (pth === '/put') { if (b.data && typeof b.data === 'object') { const mine = new Map(srvMine(s).map(D => [D.id, D])), led = ent[1].led || (ent[1].led = new Set()), me = srvMe();
         const inc = Array.isArray(b.data.dialogs) ? b.data.dialogs : []; led.forEach(id => { if (!mine.has(id)) led.delete(id); }); // работу диалога у неё забрали — она его больше не ведёт
         inc.forEach(D => { if (D && D.ck && D.ck.by === me) led.add(D.id); }); // диалоги, которые эта страница сама ведёт (присылала со своей отметкой)
@@ -3840,8 +3919,11 @@ async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent
     if (pth === '/wait') { s.wait = String(b.text || '').slice(0, 300); s.asks = b.asks && typeof b.asks === 'object' ? b.asks : {}; return R(200, {ok: true}); }
     if (pth === '/parked') { s.parked = true; return R(200, {ok: true}); }
     if (pth === '/done') { const rv = (s.cmd || []).some(c => c.c === 'revive'); s.cmd = (s.cmd || []).filter(c => c.c !== 'revive'); s.done = !rv; s.wait = ''; /* пока закрывалась, сюда перевели ещё работу — подхват откроет снова */ await srvKeep(s); setTimeout(() => srvClose(s.id), 500); return R(200, {ok: true}); }
+    if (pth === '/via') { const a = String(b.path || ''); // другое устройство сети — от имени сайта, который вошёл в сеть (решение 26г)
+      if (a !== '/hello' && !srvActs(a)) return R(404, {error: 'нет такого действия'}); if (!s.net || !netOn()) return R(403, {error: 'сайт этой работы не вошёл в сеть устройств'});
+      return pageVia({to: String(b.to || ''), path: a, body: b.body}, s.o, netTok(s.o)); }
     if (pth.startsWith('/act/')) { const a = '/' + pth.slice(5); if (a === '/hello') return R(200, {app: 'agents-helper', version: VERSION, paired: true});
-      if (a.startsWith('/srv/') || a.startsWith('/net') || a.startsWith('/page/') || a.startsWith('/data/') || !H[a]) return R(404, {error: 'нет такого действия'});
+      if (!srvActs(a)) return R(404, {error: 'нет такого действия'});
       return R(200, await H[a](b, s.o || 'srv')); }
   } catch (e) { return R(500, {error: String((e && e.message) || e)}); }
   return R(404, {error: 'нет такого действия'}); }
@@ -3938,6 +4020,7 @@ const serve = w => http.createServer(async (req, res) => {
 }).on('upgrade', (q, so) => { if (w) so.destroy(); else wsAccept(q, so); }); // мост Reticulum /rns — на сервере запросов страницы (адрес туннеля), не окна (запрос 3, решение 2)
 const busy = (sv, p, nm) => { let n = 0; sv.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; if (++n <= 6) return setTimeout(() => sv.listen(p, '127.0.0.1'), 1000); // старые запуски песочницы завершаются за ~2 с после выхода прежнего помощника
   console.log('Порт помощника занят другой программой (' + nm + ' ' + p + '): помощник не запускается'); process.exit(1); }); return sv; }; // занятый порт — не открывать чужое окно (решение 13з, 5)
+if (DMMAPP) await cpuFix(); // до первого их запуска
 busy(serve(true), WPORT, 'окно').listen(WPORT, '127.0.0.1');
 // инструменты DMM для нейросетей по подписке (запрос 33, решение 9) — на своём порту MPORT (случайный при запуске): в песочнице порт окна закрыт (запрос 9, решение 13в)
 let MPORT = 0; const MSRV = http.createServer(async (req, res) => { const u = new URL(req.url, 'http://x'); try { if (u.pathname.startsWith('/aimcp/')) return await aiMcp(req, res, u); send(res, 404, {error: 'нет'}); } catch (e) { send(res, 500, {error: String(e && e.message || e)}); } });
@@ -3956,7 +4039,7 @@ busy(serve(false), PORT, 'порт страниц').listen(PORT, '127.0.0.1', ()
 let updNew = 0, UPD_W = 0;
 // новая сборка DMM Helper и её изменения (запрос 45, решение 4): apk.json и apk-changes.json рядом с файлом помощника в Helpers; ставит сборку само приложение
 async function apkCheck() { if (!DMMAPP) return; try { const base = UPD_URL.replace(/[^/]*$/, ''), g = async f => { const r = await fetch(base + f, {signal: AbortSignal.timeout(30000)}); if (!r.ok) throw new Error(f + ': ' + r.status); return r.json(); };
-  const a = await g('apk.json'); if (!(+a.vc > APKV)) { APKN = null; return; } if (APKN && APKN.vc === +a.vc) return; /* та же новая сборка — её изменения уже есть: раз в минуту один запрос */ let L = []; try { const c = await g('apk-changes.json'); L = (Array.isArray(c) ? c : []).filter(x => x && +x.v > APKV && Array.isArray(x.items)).map(x => ({v: +x.h || +x.v, date: String(x.date || ''), items: x.items.map(String)})); /* h — версия DMM Helper, с которой вышла сборка (запрос 55, решение 5) */ } catch (e) {}
+  const a = await g(A32 ? 'apk-arm32.json' : 'apk.json'); if (!(+a.vc > APKV)) { APKN = null; return; } if (APKN && APKN.vc === +a.vc) return; /* та же новая сборка — её изменения уже есть: раз в минуту один запрос */ let L = []; try { const c = await g('apk-changes.json'); L = (Array.isArray(c) ? c : []).filter(x => x && +x.v > APKV && Array.isArray(x.items)).map(x => ({v: +x.h || +x.v, date: String(x.date || ''), items: x.items.map(String)})); /* h — версия DMM Helper, с которой вышла сборка (запрос 55, решение 5) */ } catch (e) {}
   APKN = {vc: +a.vc, items: L}; } catch (e) { if (process.env.DMM_UPDATE_DEBUG) console.log('сборка DMM Helper: ' + (e && e.message || e)); } }
 let UPD_ST = '', UPD_T = null, UPD_ET = '', UPD_EM = '', UPD_P = null, UPD_X = false, UPD_NEXT = 0, UPD_BO = 0;
 // что с обновлением — для окна помощника («Проверить обновление», запрос 53); UPD_T — одна ждущая повторная проверка; UPD_ET — метка (ETag) последнего
@@ -4022,12 +4105,14 @@ async function engineChild() {
   const init = await new Promise(r => process.once('message', r));
   const allow = new Set((Array.isArray(init.allow) ? init.allow : []).map(x => String(x).toLowerCase()));
   let n = 0; const W = new Map();
-  process.on('message', m => { const w = m && W.get(m.r); if (!w) return; W.delete(m.r); if (m.err) w.j(new Error(m.err)); else w.y(m.b); });
+  process.on('message', m => { const w = m && W.get(m.r); if (!w) return; W.delete(m.r); if (m.err) w.j(Object.assign(new Error(m.err), {c: m.c, b: m.j})); else w.y(m.b); });
   const call = (p, b) => new Promise((y, j) => { const r = ++n; W.set(r, {y, j}); process.send({r, p, b}); });
   const netFetch = mkNet(allow);
   const json = (c, o) => new Response(JSON.stringify(o), {status: c, headers: {'content-type': 'application/json'}});
   const F = async (u, o) => { if (typeof u === 'string' && u.startsWith('/srv/self/')) { let b = {}; try { b = o && o.body ? JSON.parse(o.body) : {}; } catch (e) {}
-      return call(u.slice('/srv/self'.length), b).then(v => json(200, v), e => json(500, {error: e.message})); }
+      const sg = o && o.signal, r = call(u.slice('/srv/self'.length), b).then(v => json(200, v), e => json(e.c || 500, e.b || {error: e.message})); if (!sg) return r;
+      const stop = () => { const e = new Error('The operation was aborted'); e.name = 'AbortError'; return e; }; if (sg.aborted) throw stop(); // сроки и «Стоп» действуют и на своего помощника (решение 26г)
+      let ab; try { return await Promise.race([r, new Promise((_, j) => { ab = () => j(stop()); sg.addEventListener('abort', ab, {once: true}); })]); } finally { sg.removeEventListener('abort', ab); } }
     return netFetch(u, o); };
   const File0 = typeof File === 'function' ? File : class File extends Blob { constructor(b, nm, o) { super(b, o); this.name = String(nm); this.lastModified = (o && o.lastModified) || Date.now(); } };
   const out = (...a) => { try { process.stderr.write(a.map(String).join(' ').slice(0, 2000) + '\n'); } catch (e) {} };
@@ -4378,7 +4463,7 @@ async function pairMsg(d) {
       if (!codeOn() || !same(String(d.c || ''), code)) { if (++PX.tries >= 3) { pxSay({m: 'codebad', why: 'три неверных кода — подключение прервано'}); pairStop('три неверных кода — подключение прервано'); return; } pxSay({m: 'codebad', why: 'код не тот'}); return; }
       PX.st = 'keys'; pxSay({m: 'codeok'}); return; }
     if (d.m === 'keys' && PX.st === 'keys') { const n = d.net || {}; if (!/^[0-9a-f]{32}$/.test(n.salt || '') || !n.hash || !n.key || !/^[0-9a-f]{64}$/.test(d.ifac || '')) { pairStop('ключи сети пришли неполными'); return; }
-      if (netOn()) { if ([...SRV.values()].some(s => srvMine(s).length)) { pxSay({m: 'fail', why: 'на новом устройстве идёт работа диалогов'}); pairStop('на этом устройстве идёт работа диалогов: дождитесь конца или остановите её'); return; } lanStop(); rnsStop(); cfg.net = {id: crypto.randomBytes(8).toString('hex')}; } // было в другой сети — выходит из неё (решение 2и)
+      if (netOn()) { if ([...SRV.values()].some(s => srvMine(s).length)) { pxSay({m: 'fail', why: 'на новом устройстве идёт работа диалогов'}); pairStop('на этом устройстве идёт работа диалогов: дождитесь конца или остановите её'); return; } lanStop(); rnsStop(); await netNew(); } // было в другой сети — выходит из неё (решение 2и)
       Object.assign(cfg.net, {salt: n.salt, hash: n.hash, key: n.key, ifac: d.ifac, peers: {}, gone: {}}); netGot(d.me, true); await saveCfg(); lanStart();
       pxSay({m: 'joined', me: {m: await netMsg(), s: null}}); PX.st = 'joined'; console.log('Устройство подключено к сети устройств по карточке');
       const me = PAIRP; setTimeout(() => { if (PAIRP === me) pairStop(); rnsStart().catch(e => { RNSX.err = e.message; }); netTalk(); }, 1500).unref(); return; }
