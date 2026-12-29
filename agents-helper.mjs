@@ -42,10 +42,11 @@ const argv = process.argv.slice(2);
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 36;
+const VERSION = 37;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 37, date: '2026-12-28', items: ['Песочница работает и на телефонах, в ядре которых нет Landlock (ядро от 5.9): программы агентов видят только рабочую папку, пароль для них не нужен.', '«Выполнять сразу» действует и на команды, свои инструменты, MCP-серверы и нейросети по подписке.', 'Поле пароля в запросе разрешения больше не сбрасывается, пока вы пишете.', '«Проверка из интернета: нет ответа» называет настоящую причину.']},
   {v: 36, date: '2026-12-27', items: ['Работа без открытой страницы идёт на всех устройствах сети, а не только на том, которое её подхватило.', 'Сеть устройств на Android снова ставится: нужный ей пакет стал больше прежнего предела.']},
   {v: 35, date: '2026-12-27', items: ['DMM Helper для 32-битных Android: телевизоры, приставки, старые телефоны. Вход по подписке на них не работает — подключите нейросеть по ключу.']},
   {v: 34, date: '2026-12-27', items: ['Данные быстрее расходятся по устройствам сети: принявшее устройство передаёт их дальше, а не одно — всем по очереди.']},
@@ -153,6 +154,7 @@ function openWindow(force) {
 // pw — «Всё устройство» (запрос 9, решение 13г): разрешить можно только в окне с паролем сети, без «Разрешить всегда» и без кнопок уведомлений
 function ask(origin, kind, title, detail, ruleKey, pw) {
   if (pw) ruleKey = '';
+  if (!pw && mode() === 'auto' && ['run', 'tool', 'mcp'].includes(kind)) return Promise.resolve('once'); // «Выполнять сразу» — и для программ агентов (запрос 66, решение 2)
   if (ruleKey && cfg.rules.some(r => r.origin === origin && r.kind === kind && r.key === ruleKey)) return Promise.resolve('always');
   return new Promise(resolve => {
     const id = crypto.randomBytes(8).toString('hex');
@@ -221,10 +223,12 @@ async function md(){let j={};try{j=await (await fetch('/mode?key='+K)).json()}ca
 r.onchange=async()=>{await fetch('/mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,mode:v})});md()};const x=document.createElement('span');x.textContent=t;l.append(r,x);b.append(l)})}md();
 document.getElementById('n').onclick=async()=>{await fetch('/newcode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K})});cd()};
 async function go(id,a,pw,pe){const j=await (await fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,id,answer:a,password:pw&&a!=='deny'?pw.value:undefined})})).json().catch(()=>({}));if(j.error&&pe){pe.textContent=j.error;return}tick()}
-async function tick(){let p=[];try{p=await (await fetch('/pending?key='+K)).json()}catch(e){}l.textContent='';
-if(!p.length){const d=document.createElement('div');d.className='c m';d.textContent='Запросов на разрешение нет. Окно можно не закрывать.';l.append(d)}
-p.forEach(x=>{const d=document.createElement('div');d.className='c';const h=document.createElement('b');h.textContent=x.title;const s=document.createElement('div');s.className='m';s.textContent='Сайт: '+x.origin;
-const pr=document.createElement('pre');pr.textContent=x.detail;d.append(h,s,pr);let pw=null,pe=null;if(x.pw){pw=document.createElement('input');pw.type='password';pw.autocomplete='off';pw.placeholder='Пароль сети';pe=document.createElement('div');pe.className='m';d.append(pw,pe)}[['once','Разрешить','y'],['always','Разрешить всегда',''],['deny','Запретить','']].forEach(([a,t,c])=>{if(a==='always'&&(!x.always||x.pw))return;const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=()=>go(x.id,a,pw,pe);d.append(b)});l.append(d)});
+/* карточка живёт, пока ждёт её запрос: поле пароля не перестраивается (запрос 66) */
+const CDS=new Map();async function tick(){let p;try{p=await (await fetch('/pending?key='+K)).json()}catch(e){return}if(!Array.isArray(p))return;
+const ids=new Set(p.length?p.map(x=>x.id):['']);CDS.forEach((d,id)=>{if(!ids.has(id)){d.remove();CDS.delete(id)}});
+if(!p.length&&!CDS.has('')){const d=document.createElement('div');d.className='c m';d.textContent='Запросов на разрешение нет. Окно можно не закрывать.';l.append(d);CDS.set('',d)}
+p.forEach(x=>{if(CDS.has(x.id))return;const d=document.createElement('div');d.className='c';const h=document.createElement('b');h.textContent=x.title;const s=document.createElement('div');s.className='m';s.textContent='Сайт: '+x.origin;
+const pr=document.createElement('pre');pr.textContent=x.detail;d.append(h,s,pr);let pw=null,pe=null;if(x.pw){pw=document.createElement('input');pw.type='password';pw.autocomplete='off';pw.placeholder='Пароль сети';pe=document.createElement('div');pe.className='m';d.append(pw,pe)}[['once','Разрешить','y'],['always','Разрешить всегда',''],['deny','Запретить','']].forEach(([a,t,c])=>{if(a==='always'&&(!x.always||x.pw))return;const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=()=>go(x.id,a,pw,pe);d.append(b)});l.append(d);CDS.set(x.id,d)});
 document.title=(p.length?'('+p.length+') ':'')+'Помощник DMM';ntf(p)}
 /* уведомления браузера (запрос 9, решение 11): фоновый обработчик окна; на Android (Chrome) — без кнопок, их там можно нажать на заблокированном экране */
 const NS='Notification' in window&&'serviceWorker' in navigator&&window.isSecureContext,AND=/Android/i.test(navigator.userAgent);let SW=null,NF=null;
@@ -298,7 +302,7 @@ let CWS='',CHA=false;async function chw(){let j;try{j=await (await fetch('/wchan
   const A=document.getElementById('cha');if(CHA)return;A.textContent='';const b=document.createElement('button');b.textContent='+ Свой канал';b.onclick=()=>{CHA=true;A.textContent='';
     const sel=document.createElement('select');(j.types||[]).forEach(t=>{const o=document.createElement('option');o.value=t.k;o.textContent=t.name;sel.append(o)});const nm=tin('Название (как показывать)'),box=document.createElement('div'),pw=pwIn();let DR=null;
     const fill=async()=>{box.textContent='';DR=null;const k=sel.value;
-      if(k==='driver'){const f=document.createElement('input');f.type='file';f.accept='.py';const inf=document.createElement('div');inf.className='m';inf.textContent=j.phone?'На телефоне без Landlock драйвер работает без песочницы: ставьте только код, которому доверяете.':'Файл драйвера .py (формат 1, docs/driver-format.md).';box.append(f,inf);
+      if(k==='driver'){const f=document.createElement('input');f.type='file';f.accept='.py';const inf=document.createElement('div');inf.className='m';inf.textContent=j.phone?'Где песочницы нет, драйверу нужна галочка «Работать без песочницы»: ставьте только код, которому доверяете.':'Файл драйвера .py (формат 1, docs/driver-format.md).';box.append(f,inf);
         f.onchange=async()=>{const fl=f.files[0];if(!fl)return;if(fl.size>200*1024){inf.textContent='файл драйвера больше 200 КБ';return}const code=await fl.text();const r=await post('/wchan',{op:'info',code}).catch(()=>({err:'нет связи с помощником'}));
           while(box.children.length>2)box.lastChild.remove();if(r.err||r.error){inf.textContent=r.err||r.error;return}DR={code,info:r.info};inf.textContent=r.info.name+' '+r.info.version+' — '+r.info.device;
           box.append(await portPick(r.info.port==='usb',j));if(r.info.port==='serial'&&!(r.info.settings||[]).some(s=>s.key==='speed')){const i=tin('Скорость порта');i.dataset.k='speed';i.value='9600';box.append(i)}
@@ -562,15 +566,17 @@ async function tunnel() {
   let out = ''; const p = cfdP = spawn(bin, ['tunnel', '--no-autoupdate', '--url', 'http://127.0.0.1:' + PORT], {windowsHide: true});
   const on = d => { out = (out + d).slice(-8000); const m = out.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/);
     if (m && cfdP === p && NET.url !== m[0]) { NET.url = m[0]; NET.host = m[0].slice(8); NET.st = ''; setNet('ok', ''); }
-    if (cfdP === p && /Registered tunnel connection/.test(String(d))) NET.reg = true; // Cloudflare принял подключение: адрес работает (до этого он только выдан)
-    const er = String(d).split('\n').filter(x => / ERR /.test(x)).pop(); if (er && cfdP === p) NET.err = er.replace(/^\S+\s+ERR\s+/, '').slice(0, 200); };
+    if (cfdP === p && /Registered tunnel connection/.test(String(d))) { NET.reg = true; NET.err = ''; } // Cloudflare принял подключение: адрес работает (до этого он только выдан)
+    const er = String(d).split('\n').filter(x => / ERR /.test(x) && !/DNS local resolver/.test(x)).pop(); if (er && cfdP === p) NET.err = er.replace(/^\S+\s+ERR\s+/, '').slice(0, 200); };
   p.stdout.on('data', on); p.stderr.on('data', on);
   p.on('error', e => { out += e.message; }); p.on('close', () => { if (cfdP === p) { cfdP = null; setNet('err', 'туннель остановился (' + tail(out) + ') — запускаю снова'); } });
 }
+// почему не прошёл запрос через интернет (запрос 66, решение 5)
+const netWhy = e => { const c = String((e && e.cause && (e.cause.code || e.cause.message)) || (e && (e.name === 'TimeoutError' ? 'TimeoutError' : e.message)) || ''); return /ENOTFOUND|EAI_AGAIN/.test(c) ? 'адрес не найден' : /timeout/i.test(c) ? 'нет ответа за 15 с' : /ECONNRESET|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|socket/i.test(c) ? 'соединение разорвано: ' + c : c.slice(0, 120); };
 // проверка из интернета (запрос 9): помощник раз в минуту открывает свой «Адрес для страницы» через интернет (/hello) — в окне видно, доходят ли до него страница и коннектор claude.ai
 async function netCheck() { const u = NET.url; if (!u) return;
   let t = ''; try { const r = await fetch(u + '/hello', {signal: AbortSignal.timeout(15000)}); const j = await r.json().catch(() => ({})); t = r.ok && j.app === 'agents-helper' ? 'ok' : 'ответ ' + r.status; }
-  catch (e) { t = 'нет ответа' + (NET.err ? ' (cloudflared: ' + NET.err + ')' : NET.reg ? '' : ' (Cloudflare ещё не принял подключение)'); }
+  catch (e) { t = 'нет ответа' + (NET.err ? ' (cloudflared: ' + NET.err + ')' : NET.reg ? ' (' + netWhy(e) + ')' : ' (Cloudflare ещё не принял подключение)'); }
   if (NET.url === u) NET.chk = t; }
 setInterval(() => { netCheck().catch(() => {}); }, 60000).unref(); setTimeout(() => { netCheck().catch(() => {}); }, 20000).unref();
 // пересылка Cloudflare (запрос 30, решение 25): постоянный адрес на workers.dev в аккаунте пользователя; помощник сообщает ей свой текущий адрес Cloudflare.
@@ -745,10 +751,10 @@ H['/run'] = async (b, o) => {
 // ---------- песочница программ агентов (запрос 9, решение 13): команды, свои инструменты, MCP-серверы и нейросети по подписке видят только рабочую папку,
 // свою домашнюю папку песочницы и программы; «Всё устройство» — только с паролем сети в окне. Linux и Android — sbx.py (Landlock и фильтр seccomp) или bubblewrap,
 // macOS — sandbox-exec, Windows — sandbox-runtime Anthropic (отдельная учётная запись, решение 13з); нет ничего — каждая программа агента только по паролю или после «Работать без песочницы»
-const SBX_SHA = 'eccc3d74b8aff5b77739a721fdcac8dbc69a4a92196a3f69df62af3066b2e5c2', SBX_URL = REL_FILES + 'sbx.py';
+const SBX_SHA = 'be2216a0a900564c15c6ec1a2154af185f2179b2d84f4f3393b6c5fc0556bf10', SBX_URL = REL_FILES + 'sbx.py';
 const SBXD = path.join(os.homedir(), '.agents-helper', 'sbx'), SBXH = path.join(SBXD, 'home'), SBXT = path.join(SBXD, 'tmp');
 let SBXI = null, SBXP = null; // что работает на этом устройстве: {kind, abi, why, t}; SBXP — идёт проверка
-const SBX_T = {unk: 'проверится при первой программе агента', landlock: 'Landlock', landlock0: 'Landlock без сетевых правил', bwrap: 'bubblewrap', seatbelt: 'sandbox-exec', srt: 'sandbox-runtime (отдельная учётная запись Windows)', none: 'нет'};
+const SBX_T = {unk: 'проверится при первой программе агента', landlock: 'Landlock', landlock0: 'Landlock без сетевых правил', bwrap: 'bubblewrap', seatbelt: 'sandbox-exec', srt: 'sandbox-runtime (отдельная учётная запись Windows)', sup: 'надзиратель (в ядре нет Landlock)', none: 'нет'};
 async function sbxFile(name, sha, url) { const loc = path.join(path.dirname(process.argv[1] || '.'), name), mine = path.join(SBXD, name);
   for (const f of [loc, mine]) { try { if (!sha || sha256(await fs.readFile(f)) === sha) { await fs.access(f); return f; } } catch (e) {} }
   if (!sha) throw new Error(name + ': нет файла рядом с помощником');
@@ -767,11 +773,15 @@ async function sbxInfo(fresh) { if (SBXI && !fresh && Date.now() - SBXI.t < 6000
     if (TERMUX && !DMMAPP) return N('обычный Termux: песочницы нет');
     let py; try { py = await rnsPy(); } catch (e) { return N('Python для песочницы не поставлен: ' + e.message); }
     let f; try { f = await sbxFile('sbx.py', SBX_SHA, SBX_URL); } catch (e) { return N(e.message); }
-    const pr = await new Promise(r => execFile(py.cmd, [f, '--probe'], {timeout: 20000, env: Object.assign({}, process.env, py.env || {})}, (e, o) => { try { r(e ? null : JSON.parse(String(o))); } catch (x) { r(null); } })); // отдельным процессом: фильтр seccomp приложения может его завершить
-    if (pr && pr.landlock > 0) { const ok = await new Promise(r => execFile(py.cmd, [f, JSON.stringify({cmd: ['true'], ro: ['/'], env: {PATH: '/usr/bin:/bin:/system/bin'}, android: DMMAPP})], {timeout: 20000, env: Object.assign({}, process.env, py.env || {})}, e => r(!e)));
+    const env = Object.assign({}, process.env, py.env || {}), KR = 'ядро ' + os.release() + ': '; let er = '';
+    const pr = await new Promise(r => execFile(py.cmd, [f, '--probe'], {timeout: 20000, env}, (e, o, se) => { try { r(JSON.parse(String(o))); } catch (x) { er = tail(String(se || '')) || String((e && (e.signal || e.message)) || x.message); r(null); } })); // отдельным процессом: фильтр seccomp приложения может его завершить
+    if (!pr) return N(KR + 'проба песочницы не прошла — ' + er.slice(0, 200));
+    const tryRun = sup => new Promise(r => execFile(py.cmd, [f, JSON.stringify({cmd: ['true'], ro: ['/'], env: {PATH: '/usr/bin:/bin:/system/bin'}, android: DMMAPP, sup})], {timeout: 20000, env}, (e, o, se) => { if (e) er = tail(String(se || '')) || String(e.signal || e.message); r(!e); }));
+    if (pr.landlock > 0 && process.env.DMM_SBX !== 'sup') { const ok = await tryRun(false);
       if (ok) return {kind: pr.landlock >= 4 ? 'landlock' : 'landlock0', abi: pr.landlock, pidns: !!pr.pidns && !DMMAPP, py, f, t}; }
-    if (!DMMAPP && await which('bwrap')) { const ok = await new Promise(r => execFile('bwrap', ['--ro-bind', '/', '/', '--unshare-pid', '--proc', '/proc', 'true'], {timeout: 20000}, e => r(!e))); if (ok) return {kind: 'bwrap', py, f, t}; }
-    return N(DMMAPP ? 'ядро телефона не даёт Landlock' : 'нет Landlock и bubblewrap'); })();
+    if (!DMMAPP && process.env.DMM_SBX !== 'sup' && await which('bwrap')) { const ok = await new Promise(r => execFile('bwrap', ['--ro-bind', '/', '/', '--unshare-pid', '--proc', '/proc', 'true'], {timeout: 20000}, e => r(!e))); if (ok) return {kind: 'bwrap', py, f, t}; }
+    if (pr.sup && await tryRun(true)) return {kind: 'sup', py, f, t}; // надзиратель (запрос 66, решение 3)
+    return N(KR + (er ? 'песочница не запустилась — ' + er.slice(0, 200) : 'нет Landlock' + (DMMAPP ? '' : ' и bubblewrap') + ', перехват вызовов не поддерживается')); })();
   try { SBXI = await SBXP; } finally { SBXP = null; } return SBXI; }
 // окружение программы в песочнице — только нужное (пункт б): ключи и переменные рабочего стола человека не передаются
 function sbxEnv(extra) { const e = {}, E = process.env; for (const k of ['PATH', 'LANG', 'TERM', 'TZ', 'USER', 'LOGNAME', 'SHELL', 'SystemRoot', 'SYSTEMROOT', 'windir', 'ComSpec', 'PATHEXT', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS'].concat(Object.keys(E).filter(k => /^LC_/.test(k)))) if (E[k] != null) e[k] = E[k];
@@ -813,7 +823,7 @@ function sbxSeatbelt(D) { const h = os.homedir(), lit = p => '(subpath ' + sq(p)
 async function sbxWrap(argv, o) { o = o || {}; const S = await sbxInfo(); if (S.kind === 'none') return null;
   await fs.mkdir(SBXH, {recursive: true, mode: 0o700}); await fs.mkdir(SBXT, {recursive: true, mode: 0o700});
   const D = o.drv ? await sbxDrvDirs(o.drv) : await sbxDirs(o.rw, o.progs), env = sbxEnv(o.env);
-  if (S.kind === 'landlock' || S.kind === 'landlock0') return {cmd: S.py.cmd, args: [S.f, JSON.stringify({cmd: argv, cwd: o.cwd, env, ro: D.ro, rw: D.rw, files: D.files, deny_ports: sbxDeny(), home_real: os.homedir(), android: DMMAPP, pidns: !!S.pidns, nosock: !!o.drv})], env: Object.assign({}, process.env, S.py.env || {}), how: S.kind};
+  if (S.kind === 'landlock' || S.kind === 'landlock0' || S.kind === 'sup') return {cmd: S.py.cmd, args: [S.f, JSON.stringify({cmd: argv, cwd: o.cwd, env, ro: D.ro, rw: D.rw, files: D.files, deny_ports: sbxDeny(), home_real: os.homedir(), android: DMMAPP, pidns: !!S.pidns, sup: S.kind === 'sup', nosock: !!o.drv})], env: Object.assign({}, process.env, S.py.env || {}), how: S.kind};
   if (S.kind === 'bwrap') { const a = ['--unshare-pid', '--proc', '/proc', '--unshare-ipc', '--die-with-parent', '--new-session', '--dev', '/dev', '--tmpfs', os.homedir()].concat(o.drv ? ['--unshare-net'] : []);
     for (const d of D.ro) if (fsSync.existsSync(d) && d !== '/proc') a.push('--ro-bind', d, d); for (const d of D.rw) if (fsSync.existsSync(d) && d !== '/dev/shm') a.push('--bind', d, d);
     const py = S.py; return {cmd: 'bwrap', args: a.concat(['--chdir', o.cwd || DIR, py.cmd, S.f, JSON.stringify({cmd: argv, cwd: o.cwd, env, nolandlock: true, nosock: !!o.drv})]), env: Object.assign({}, process.env, py.env || {}), how: 'bwrap'}; }
@@ -1251,7 +1261,7 @@ async function aiExec(q, mcp, hold, gone) {
       const env = Object.assign(await aiEnv(), mcp ? {NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', MCP_TOOL_TIMEOUT: String(q.sec * 1000)} : {});
       let sb = null;
       if (q.how === 'sbx') { await sbxCreds(); const SK = SBXI && SBXI.kind;
-        if ((SK === 'seatbelt' || SK === 'srt') && q.k === 'codex') cmd = cmd.replace(/^codex exec/, 'codex exec --sandbox danger-full-access'); // macOS и Windows: своя песочница Codex внутри не встанет — песочница наша (решение 13ж, 13з)
+        if ((SK === 'seatbelt' || SK === 'srt' || SK === 'sup') && q.k === 'codex') cmd = cmd.replace(/^codex exec/, 'codex exec --sandbox danger-full-access'); // macOS и Windows: своя песочница Codex внутри не встанет — песочница наша (решение 13ж, 13з)
         sb = await sbxWrap(sbxSh(cmd), {cwd: q.cwd, env, progs: [await whichP(q.k)], codex: q.k === 'codex'}); if (!sb) throw new Error('песочница перестала работать — запустите снова'); }
       r = await shExec(cmd, q.cwd, q.prompt, q.sec, env, hold, sb); }
     if (r.timedOut) throw new Error(q.A.t + ': нет ответа за ' + q.sec + ' с');
