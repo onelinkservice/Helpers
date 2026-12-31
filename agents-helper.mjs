@@ -35,17 +35,20 @@ import https from 'node:https';
 import dnsCb from 'node:dns';
 import vm from 'node:vm';
 import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
+import {AsyncLocalStorage} from 'node:async_hooks';
 
 const argv = process.argv.slice(2);
 // движок DMM отдельным процессом (запрос 46, решение 3): помощник запускает этот же файл с --engine — дальше этой строки такой процесс не идёт
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 37;
+const VERSION = 38;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 38, date: '2026-12-30', items: ['Голосовой помощник телефона — ваш Ассистент вместо помощника Google: вызывается поверх любого приложения и на заблокированном экране. Включить: «Голосовой помощник» в этом окне. Нужен DMM Helper сборки 13.', 'У голосового помощника свой голос: модели речи — по языкам, можно добавить любую.', 'Ассистент отвечает на сообщения из уведомлений телефона.']},
   {v: 37, date: '2026-12-28', items: ['Песочница работает и на телефонах, в ядре которых нет Landlock (ядро от 5.9): программы агентов видят только рабочую папку, пароль для них не нужен.', '«Выполнять сразу» действует и на команды, свои инструменты, MCP-серверы и нейросети по подписке.', 'Поле пароля в запросе разрешения больше не сбрасывается, пока вы пишете.', '«Проверка из интернета: нет ответа» называет настоящую причину.']},
   {v: 36, date: '2026-12-27', items: ['Работа без открытой страницы идёт на всех устройствах сети, а не только на том, которое её подхватило.', 'Сеть устройств на Android снова ставится: нужный ей пакет стал больше прежнего предела.']},
   {v: 35, date: '2026-12-27', items: ['DMM Helper для 32-битных Android: телевизоры, приставки, старые телефоны. Вход по подписке на них не работает — подключите нейросеть по ключу.']},
@@ -156,6 +159,8 @@ function ask(origin, kind, title, detail, ruleKey, pw) {
   if (pw) ruleKey = '';
   if (!pw && mode() === 'auto' && ['run', 'tool', 'mcp'].includes(kind)) return Promise.resolve('once'); // «Выполнять сразу» — и для программ агентов (запрос 66, решение 2)
   if (ruleKey && cfg.rules.some(r => r.origin === origin && r.kind === kind && r.key === ruleKey)) return Promise.resolve('always');
+  if (VACTX.getStore() === 'fill' && !(VA.locked && VA.paid.has(ruleKey))) return Promise.resolve('deny'); // запас реакций глаз вопросов не задаёт (запрос 67, решение 22а4)
+  if (!pw && VACTX.getStore() && VA.locked) return kind === 'ai' && VA.paid.has(ruleKey) ? Promise.resolve('once') : vaUnlock(VACTX.getStore(), title).then(r => { if (kind === 'ai' && r.ok && !r.un) VA.paid.add(ruleKey); /* платный ключ — до закрытия помощника или разблокировки */ return r; }).then(r => !r.ok ? 'deny' : r.un ? ask(origin, kind, title, detail, ruleKey, pw) : 'once'); // ход с заблокированного телефона: вместо окна — пароль голосом или разблокировка (запрос 67, решение 17б)
   return new Promise(resolve => {
     const id = crypto.randomBytes(8).toString('hex');
     const t = setTimeout(() => { if (pending.delete(id)) { askOut('-end ' + id); resolve('deny'); } }, 5 * 60 * 1000);
@@ -184,9 +189,11 @@ const PAGE = (d, lim) => `<!doctype html><html lang="ru"><head><meta charset="ut
 <style>:root{color-scheme:light dark;--bg:#f6f5f2;--fg:#1d1d1b;--card:#fff;--line:#d9d6cf;--acc:#c2410c}@media(prefers-color-scheme:dark){:root{--bg:#1b1a18;--fg:#eceae4;--card:#262522;--line:#3a3833;--acc:#fb923c}}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:24px 16px}main{max-width:720px;margin:0 auto;overflow-wrap:anywhere}h1{font-size:20px;margin:0 0 4px}
 .c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:8px;font-size:13px}
-button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}a.btn{display:inline-block;font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}details.c>summary{cursor:pointer;list-style:none}details.c>summary::-webkit-details-marker{display:none}details.c>summary::before{content:'▸ ';opacity:.6}details.c[open]>summary::before{content:'▾ '}details.c[open]>summary{margin-bottom:6px}.pr{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.pr .t input{width:auto}:where(button,a,summary,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--fg);outline-offset:2px}</style></head>
+button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;margin:6px 6px 0 0}a.btn{display:inline-block;font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;margin:6px 6px 0 0}button.y{background:var(--acc);border-color:var(--acc);color:#fff}.m{opacity:.7;font-size:13px}#c{font-size:26px;letter-spacing:4px}ul{margin:6px 0 0;padding-left:20px}code{white-space:nowrap}.f{display:grid;gap:6px;margin-top:8px}.f input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}.t{display:flex;gap:8px;align-items:center;margin-top:6px}.t>span{flex:1;overflow-wrap:anywhere}details.c>summary{cursor:pointer;list-style:none}details.c>summary::-webkit-details-marker{display:none}details.c>summary::before{content:'▸ ';opacity:.6}details.c[open]>summary::before{content:'▾ '}details.c[open]>summary{margin-bottom:6px}.pr{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.pr .t input{width:auto}:where(button,a,summary,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+#vb h4{margin:22px 0 2px;font-size:13px;font-weight:600;opacity:.7}#vb h4:first-child{margin-top:8px}.vr{padding:10px 0;border-top:1px solid var(--line)}#vb h4+.vr,#vb .m+.vr{border-top:0}.vl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vn{flex:1 0 90px}.vn b,.vn .m{display:block}.va{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0 2px}#vb button{margin:0;font-size:14px;padding:6px 11px;white-space:nowrap}#vb select,#vb input[type=password]{font:inherit;font-size:14px;padding:6px 28px 6px 11px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);max-width:100%}#vb select{appearance:none;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23888' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 11px center}.vr>select{width:100%;margin-top:8px}</style></head>
 <body><main><h1>Помощник DMM — ${esc(d.name)}</h1><div class="m" id="ver">${DMMAPP ? 'DMM Helper, версия ' : 'Помощник: версия '}${VERSION} <a class="btn" id="opi" href="http://127.0.0.1:${PORT}/" target="_blank" rel="noopener">Открыть интерфейс</a> <button id="upn" onclick="this.disabled=true;document.getElementById('ups').textContent='Проверяю…';post('/updnow',{}).then(r=>{document.getElementById('ups').textContent=(r.st||r.error||'')+' Проверено в '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'.'}).catch(()=>{document.getElementById('ups').textContent='Помощник перезапускается — окно откроется заново.'}).finally(()=>{this.disabled=false})">Проверить обновление</button> <span id="ups"></span></div><div class="m">${esc(d.user)} · ${esc(d.osName)} · сайты: ${esc(SITES)} · рабочая папка: ${esc(DIR)}</div>
 <div id="up"></div><div id="nh"></div><div id="l"></div>
+<details class="c" data-s="va" id="va" style="display:none"><summary><b>Голосовой помощник</b></summary><div id="vb"></div></details>
 <details class="c" data-s="ai"><summary><b>Нейросети</b></summary><div class="m">По подписке — программа, в которую вы вошли на этом устройстве; по ключу API — запросы шлёт сам помощник, каждый оплачивается у сервиса. Ключи хранятся только на этом устройстве.</div><div id="ai"></div>
 <div class="f"><b>Другой сервис</b><input id="xn" placeholder="Название, например OpenRouter"><input id="xu" placeholder="Адрес API, например https://openrouter.ai/api/v1"><select id="xf"><option value="openai">Формат API как у OpenAI</option><option value="anthropic">Формат API как у Claude</option></select><input id="xk" type="password" autocomplete="off" placeholder="Ключ API"><button id="xa" class="y">Добавить</button><span class="m" id="xe"></span></div></details>
 <details class="c" data-s="sbx"><summary><b>Песочница</b></summary><div class="m">Команды, свои инструменты, MCP-серверы и нейросети по подписке, которые запускают агенты, работают в песочнице: видят рабочую папку, свою домашнюю папку и программы, но не ваши файлы и не настройки помощника. «Всё устройство» — только с паролем сети.</div><div id="sx"></div></details>
@@ -218,6 +225,30 @@ const wv=()=>{if(!j.win)return;if(j.srtMsg){const m=document.createElement('div'
 if(j.kind==='unk'){d.textContent='Песочница '+j.name+'.';b.append(d);return}if(j.kind!=='none'){d.textContent='Работает: '+j.name+'.';b.append(d);wv();return}d.textContent='Песочницы на этом устройстве нет: программы агентов видят все ваши файлы ('+j.why+'). '+(j.off?'Сейчас они работают без песочницы.':'Пока каждая программа агента — только с паролем сети.');b.append(d);wv();
 const e=document.createElement('div');e.className='m';if(j.off){const x=document.createElement('button');x.textContent='Снова спрашивать пароль';x.onclick=async()=>{await fetch('/wsbx',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,op:'on'})});sbx()};b.append(x)}
 else{const p=document.createElement('input');p.type='password';p.autocomplete='off';p.placeholder='Пароль сети';const x=document.createElement('button');x.textContent='Работать без песочницы';x.onclick=async()=>{const r=await (await fetch('/wsbx',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,op:'off',password:p.value})})).json().catch(()=>({}));e.textContent=r.error||'';sbx()};b.append(p,x,e)}}sbx();setInterval(sbx,5000);
+/* голосовой помощник телефона (запрос 67, решение 19; модели речи и голоса — запрос 69, решение 5) */
+let VS='',VW='',VP=null;const VKN={24:'Громкость +',25:'Громкость −',27:'Камера',79:'Кнопка гарнитуры',85:'Воспроизведение',164:'Звук выключен'},VWY=[['once','Один раз'],['twice','Дважды'],['hold','Удерживать']];
+const vln=l=>{try{const x=new Intl.DisplayNames(['ru'],{type:'language'}).of(l);return x[0].toUpperCase()+x.slice(1)}catch(e){return l}},vmb=n=>n<1000?n+' МБ':(n/1000).toFixed(1).replace('.',',')+' ГБ',vls=L=>L.length<4?L.map(vln).join(', ').toLowerCase():L.length+' '+(L.length%10===1&&L.length%100!==11?'язык':L.length%10>1&&L.length%10<5&&(L.length%100<10||L.length%100>20)?'языка':'языков');
+async function vas(){let j;try{j=await (await fetch('/vas?key='+K)).json()}catch(e){return}const box=document.getElementById('va'),b=document.getElementById('vb');if(!j.on){box.style.display='none';return}box.style.display='';const s=JSON.stringify(j)+VW;if(s===VS||b.contains(document.activeElement)&&/^(SELECT|INPUT)$/.test(document.activeElement.tagName))return;VS=s;b.textContent='';
+const E=(n,c,t)=>{const x=document.createElement(n);if(c)x.className=c;if(t)x.textContent=t;return x},again=()=>{VS='';vas()},say=t=>{const m=b.querySelector('.er')||E('div','m er');m.textContent=t;b.append(m)};
+const go=o=>post('/vas',o).then(r=>{if(r&&r.error)say(r.error);else again();return r}).catch(()=>say('Помощник не ответил')),B=(t,f,y)=>{const x=E('button',y?'y':'',t);x.type='button';x.onclick=()=>f(x);return x},bt=(t,o,y)=>B(t,x=>{x.disabled=true;go(o)},y);
+const row=(t,v,L,low)=>{const d=E('div','vr'),c=E('div','vl'),n=E('div','vn');n.append(E('b','',t));if(v)n.append(E('span','m',v));c.append(n,...L);d.append(c);if(low)d.append(low);b.append(d);return d},hd=t=>b.append(E('h4','',t)),end=(...L)=>{const d=E('div','va');d.append(...L);b.append(d);return d};
+const del=(t,q,o)=>B(t,x=>{const c=x.parentNode;c.querySelectorAll('button').forEach(y=>y.remove());c.append(E('span','m',q),bt('Да',o),B('Нет',again))}),st=d=>j.set&&j.set.do===d?j.set.st:'';
+const pick=(t,L,v,f)=>{const s=E('select');s.setAttribute('aria-label',t);L.forEach(([k,n])=>{const o=E('option','',n);o.value=k;o.selected=k===v;s.append(o)});s.onchange=()=>{const v=s.value;s.blur();f(v)};return s};
+const g=j.get;hd('Вызов');row('Помощник телефона',g.k?'Скачиваю: '+g.t+' — '+g.done+' из '+g.mb+' МБ':g.err?g.err:j.role?(g.need?'':'включён'):g.need?'скачается '+g.need+' МБ':'',(j.role?[]:[bt('Сделать помощником телефона',{op:'on'},1)]).concat(g.err?[bt('Скачать снова',{op:'get'})]:[]));
+if(!j.link){row('Нет связи с DMM Helper','',[]);return}const act=(d,t,has,re)=>j.set&&j.set.do===d&&j.set.n?[bt('Отмена',{op:'off'})]:[bt(has?re:t,{op:d},!has)];
+if(!j.ax)row('Клавиша вызова','',[bt('Включить',{op:'ax'})]);else row('Клавиша вызова',st('key')||(j.key?VKN[j.key]||'код '+j.key:''),(j.set&&j.set.do==='key'&&j.set.n?[bt('Отмена',{op:'off'})]:[bt(j.key?'Другая':'Выбрать',{op:'key'})]).concat(j.key&&!st('key')?[bt('Убрать',{op:'key-del'})]:[]),j.key&&!st('key')?pick('Как нажимать',VWY,j.way,v=>go({op:'way',way:v})):null);
+if(j.ready){hd('Кого слушается');row('Мой голос',st('voice')||(j.voice?'записан':''),act('voice','Записать',j.voice,'Перезаписать').concat(j.voice?[del('Удалить',j.pass?'Удалить голос и пароль?':'Удалить голос?',{op:'voice-del'})]:[]));if(j.voice)row('Пароль',st('pass')||(j.pass?'задан':''),act('pass','Задать',j.pass,'Сменить').concat(j.pass?[del('Удалить','Удалить пароль?',{op:'pass-del'})]:[]))}
+const V=j.vc,q=V.get;hd('Модели речи');b.append(E('div','m','Приложение приводит разные нейросети к своему формату. Дайте Ассистенту любую модель речи: он её обработает, и её можно будет добавить.'));
+const gs=!q?'':q.st==='files'?'Скачиваю: '+q.done+' из '+q.mb+' МБ':q.st==='check'?'Проверяю':q.st==='slow'?'Медленнее речи: ответы будут с паузами. Добавить?':q.err,gb=!q?[]:q.st==='slow'?[bt('Да',{op:'vc-ok',yes:true}),bt('Нет',{op:'vc-ok'})]:q.st==='err'?(q.id?[bt('Скачать снова',{op:'vc-get',id:q.id})]:[]).concat(bt('Закрыть',{op:'vc-err'})):[];
+V.list.forEach(m=>row(m.name,vls(m.langs)+' · '+vmb(m.mb),[del('Удалить','Удалить модель?',{op:'vc-del',id:m.id})]));V.more.forEach(m=>q&&q.id===m.id?row(m.name,gs,gb):row(m.name,vls(m.langs)+' · '+vmb(m.mb),q&&q.st!=='err'?[]:[bt('Скачать',{op:'vc-get',id:m.id})]));if(q&&!V.more.some(m=>m.id===q.id))row(q.name||'Новая модель',gs,gb);
+if(!q||q.st==='err'){const f=E('input');f.type='file';f.accept='.zip';f.hidden=true;const put=(y,pw)=>{const F=f.files[0],no=t=>{say(t);y.disabled=false;y.textContent='Добавить'};if(!F)return;y.disabled=true;y.textContent='Копирую…';fetch('/vas/file',{method:'POST',headers:{'x-key':K,'x-pw':encodeURIComponent(pw||'')},body:F}).then(r=>r.json()).then(r=>{if(r.error)no(r.error);else again()}).catch(()=>no('Файл не передан'))};
+const x=B('Добавить',()=>f.click()),d=end(x,f);f.onchange=()=>{if(V.sbx)return put(x);const p=E('input');p.type='password';p.autocomplete='off';p.placeholder='Пароль сети';x.remove();d.append(E('div','m','Песочницы на этом телефоне нет: программа модели увидит ваши файлы.'),p,B('Добавить',y=>put(y,p.value)),B('Нет',again));p.focus()}}
+if(!V.list.length)return;hd('Голос помощника');const N=V.list.flatMap(m=>m.voices.map(v=>[m.id+' '+v.id,m.name+' — '+v.name,m.langs.map(l=>l.toLowerCase().split(/[-_]/)[0])])),key=w=>w?w.m+' '+w.v:'',cutk=k=>({m:k.slice(0,k.indexOf(' ')),v:k.slice(k.indexOf(' ')+1)});
+const hear=(w,l)=>w?[B('Послушать',async y=>{y.disabled=true;y.textContent='Готовлю…';if(VP)VP.pause();try{const r=await post('/vas',{op:'vc-play',m:w.m,v:w.v,lang:l});if(r.error)say(r.error);else{VP=new Audio('data:audio/wav;base64,'+r.wav);await VP.play()}}catch(e){say(String(e.message||e))}y.disabled=false;y.textContent='Послушать'})]:[],S=V.say;
+row('По умолчанию','для остальных языков',hear(S.def,''),pick('Голос по умолчанию',(S.def?[]:[['','Не выбран']]).concat(N),key(S.def),k=>k&&go(Object.assign({op:'vc-say'},cutk(k)))));
+Object.keys(S.by).sort().forEach(l=>row(vln(l),'',hear(S.by[l],l).concat(del('Убрать','Убрать язык?',{op:'vc-say',lang:l,off:true})),pick('Голос: '+vln(l),N.filter(x=>x[2].includes(l)),key(S.by[l]),k=>go(Object.assign({op:'vc-say',lang:l},cutk(k))))));
+const F=[...new Set(N.flatMap(x=>x[2]))].filter(l=>!S.by[l]).map(l=>[l,vln(l)]).sort((x,y)=>x[1]<y[1]?-1:1);if(F.length){if(VW!=='lang')end(B('Добавить язык',()=>{VW='lang';again()}));else end(pick('Язык',[['','Выберите язык']].concat(F),'',l=>{if(!l)return;VW='';go(Object.assign({op:'vc-say',lang:l},cutk(N.find(x=>x[2].includes(l))[0])))}),B('Отмена',()=>{VW='';again()}))}}
+if(AP){vas();setInterval(vas,1500)}
 async function md(){let j={};try{j=await (await fetch('/mode?key='+K)).json()}catch(e){}const b=document.getElementById('md');b.textContent='';
 [['auto','Выполнять сразу'],['session','Спрашивать для новой сессии'],['action','Спрашивать для каждого действия']].forEach(([v,t])=>{const l=document.createElement('label');l.className='t';const r=document.createElement('input');r.type='radio';r.name='md';r.checked=j.mode===v;
 r.onchange=async()=>{await fetch('/mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:K,mode:v})});md()};const x=document.createElement('span');x.textContent=t;l.append(r,x);b.append(l)})}md();
@@ -375,6 +406,7 @@ brs();setInterval(brs,3000);
 tls();tick();setInterval(tick,1000);
 /* разделы — спойлеры (запрос 49, решение 1): на телефоне свёрнуты, на компьютере раскрыты; что раскрыл или свернул пользователь — помнит это окно; «Нейросети» раскрыты, пока ни одна не подключена или вход ждёт */
 const SK=n=>'dmm-sec-'+n;let AIW=false;document.querySelectorAll('details[data-s]').forEach(d=>{let v=null;try{v=localStorage.getItem(SK(d.dataset.s))}catch(e){}d.open=v===null?!PH:v==='1';d.addEventListener('toggle',()=>{if(d.dataset.auto){delete d.dataset.auto;return}try{localStorage.setItem(SK(d.dataset.s),d.open?'1':'0')}catch(e){}})});
+if(location.hash==='#va'){const d=document.querySelector('details[data-s=va]');d.dataset.auto='1';d.open=true;const n=setInterval(()=>{if(d.style.display!=='none'){clearInterval(n);d.scrollIntoView()}},200)}
 function aiOpen(need){const d=document.querySelector('details[data-s=ai]');if(need&&!d.open){d.dataset.auto='1';d.open=true}}
 if(!K){document.querySelector('main').insertAdjacentHTML('afterbegin','<div class="c"><b>Откройте окно в приложении DMM Helper</b><div class="m">Это окно помощника открывается только в самом приложении DMM Helper.</div></div>')}
 /* «Разрешения» (запрос 49, решения 2–3): переключатель «Можно / Нельзя», состояние разрешения Android и кнопка — окно Android или его настройки */
@@ -703,7 +735,7 @@ const send = (res, code, body, type = 'application/json; charset=utf-8') => { re
 const body = req => new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > 30e6) { bad(new Error('слишком большой запрос')); req.destroy(); } else ch.push(c); });
   req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString('utf8')) : {}); } catch (e) { bad(new Error('нужен JSON')); } }); req.on('error', bad); });
 const H = {};
-H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, os: process.platform, dir: DIR, sandbox: SBX_T[(SBXI || {kind: 'unk'}).kind], tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), engine: ENG ? {v: ENG.v, schema: ENG.schema, off: !engOk()} : null, srv: await srvCan(), jobs: true, net: {id: cfg.net.id, on: netOn()}, perm: Object.fromEntries(PERM_BASE.map(x => [x.id, permOn(x.id)])), hw: hwOn() ? (await permItems()).filter(x => PERM_HW.includes(x) && permOn(x.id)).map(x => x.id) : undefined},
+H['/info'] = async () => Object.assign({app: 'agents-helper', version: VERSION, va: vaOn(), os: process.platform, dir: DIR, sandbox: SBX_T[(SBXI || {kind: 'unk'}).kind], tools: await toolList(), mytools: myList(), mcp: [...mcps.keys()], ai: await aiList(), engine: ENG ? {v: ENG.v, schema: ENG.schema, off: !engOk()} : null, srv: await srvCan(), jobs: true, net: {id: cfg.net.id, on: netOn()}, perm: Object.fromEntries(PERM_BASE.map(x => [x.id, permOn(x.id)])), hw: hwOn() ? (await permItems()).filter(x => PERM_HW.includes(x) && permOn(x.id)).map(x => x.id) : undefined},
   await DEVP, {url: NET.url, limits: await limNow()});
 H['/load'] = async () => { want = Date.now(); if (!LD.at) { await tick(); await new Promise(r => setTimeout(r, 700)); await tick(); } return LD; };
 H['/fetch'] = async (b, o) => {
@@ -771,7 +803,7 @@ async function sbxInfo(fresh) { if (SBXI && !fresh && Date.now() - SBXI.t < 6000
     if (process.platform === 'win32' || SRTT) return srtInfo(t, N); // Windows — песочница Anthropic (решение 13з)
     if (process.platform === 'darwin') { const ok = await new Promise(r => execFile('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true'], {timeout: 20000}, e => r(!e))); return ok ? {kind: 'seatbelt', t} : N('sandbox-exec не запускается'); }
     if (TERMUX && !DMMAPP) return N('обычный Termux: песочницы нет');
-    let py; try { py = await rnsPy(); } catch (e) { return N('Python для песочницы не поставлен: ' + e.message); }
+    let py; try { py = await rnsPy(); } catch (e) { return N('Python для песочницы не поставлен: ' + e.message); } if (!py) return N('Python для песочницы не поставлен' + (RNSX.err ? ': ' + RNSX.err : ''));
     let f; try { f = await sbxFile('sbx.py', SBX_SHA, SBX_URL); } catch (e) { return N(e.message); }
     const env = Object.assign({}, process.env, py.env || {}), KR = 'ядро ' + os.release() + ': '; let er = '';
     const pr = await new Promise(r => execFile(py.cmd, [f, '--probe'], {timeout: 20000, env}, (e, o, se) => { try { r(JSON.parse(String(o))); } catch (x) { er = tail(String(se || '')) || String((e && (e.signal || e.message)) || x.message); r(null); } })); // отдельным процессом: фильтр seccomp приложения может его завершить
@@ -825,7 +857,7 @@ async function sbxWrap(argv, o) { o = o || {}; const S = await sbxInfo(); if (S.
   const D = o.drv ? await sbxDrvDirs(o.drv) : await sbxDirs(o.rw, o.progs), env = sbxEnv(o.env);
   if (S.kind === 'landlock' || S.kind === 'landlock0' || S.kind === 'sup') return {cmd: S.py.cmd, args: [S.f, JSON.stringify({cmd: argv, cwd: o.cwd, env, ro: D.ro, rw: D.rw, files: D.files, deny_ports: sbxDeny(), home_real: os.homedir(), android: DMMAPP, pidns: !!S.pidns, sup: S.kind === 'sup', nosock: !!o.drv})], env: Object.assign({}, process.env, S.py.env || {}), how: S.kind};
   if (S.kind === 'bwrap') { const a = ['--unshare-pid', '--proc', '/proc', '--unshare-ipc', '--die-with-parent', '--new-session', '--dev', '/dev', '--tmpfs', os.homedir()].concat(o.drv ? ['--unshare-net'] : []);
-    for (const d of D.ro) if (fsSync.existsSync(d) && d !== '/proc') a.push('--ro-bind', d, d); for (const d of D.rw) if (fsSync.existsSync(d) && d !== '/dev/shm') a.push('--bind', d, d);
+    for (const d of D.ro) if (fsSync.existsSync(d) && d !== '/proc' && !d.startsWith('/proc/')) a.push('--ro-bind', d, d); for (const d of D.rw) if (fsSync.existsSync(d) && d !== '/dev/shm') a.push('--bind', d, d);
     const py = S.py; return {cmd: 'bwrap', args: a.concat(['--chdir', o.cwd || DIR, py.cmd, S.f, JSON.stringify({cmd: argv, cwd: o.cwd, env, nolandlock: true, nosock: !!o.drv})]), env: Object.assign({}, process.env, py.env || {}), how: 'bwrap'}; }
   if (S.kind === 'seatbelt') return {cmd: '/usr/bin/sandbox-exec', args: ['-p', sbxSeatbelt(D) + (o.drv ? '\n(deny network*)' : '')].concat(argv), env, how: 'seatbelt'};
   if (S.kind === 'srt') { const j = await srtJob(argv, o, D, S.range, o.drv ? {nonet: true, keep: true, name: o.drvId ? 'drv-' + o.drvId : ''} : null); return {cmd: process.execPath, args: [path.join(SRTD, 'dmm-srt.mjs'), 'run', j, String(process.pid)], env: Object.assign({}, process.env, {DMM_SRT_PKG: SRT_PKG()}), how: 'srt', job: o.drv ? j : undefined}; }
@@ -948,8 +980,8 @@ const AIS = {claude: {t: 'Claude Code', c: m => 'claude -p --output-format text'
   codex: {t: 'Codex', c: m => 'codex exec --skip-git-repo-check' + (m ? ' -m ' + m : '') + ' -'},
   gemini: {t: 'Gemini CLI', c: m => 'gemini' + (m ? ' -m ' + m : '') + ' -p "Выполни задачу из ввода."'}};
 const aiList = async () => { const keys = AKEYS.conns.filter(c => c.key).map(c => ({name: c.name, kind: c.kind, url: c.url})) /* адрес сервиса — без ключа (решение 9) */, login = Object.keys(await aiIn());
-  if (DMMAPP) { const r = {keys, login, start: true}; for (const k of Object.keys(AIS)) r[k] = await aiOwn(k); r.termux = !A32; return r; } // Termux — как раньше, для программ, которых нет в DMM Helper; под 32 бита их нет (запрос 59, решение 9б)
-  if (TERMUX && AXK) return {termux: true, keys, start: true}; const r = {keys, login, start: true}; /* start — умеет /ai/start (решение 9) */ for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
+  if (DMMAPP) { const r = {keys, login, start: true, img: true}; for (const k of Object.keys(AIS)) r[k] = await aiOwn(k); r.termux = !A32; return r; } // Termux — как раньше, для программ, которых нет в DMM Helper; под 32 бита их нет (запрос 59, решение 9б)
+  if (TERMUX && AXK) return {termux: true, keys, start: true, img: true}; const r = {keys, login, start: true, img: true}; /* start — умеет /ai/start (решение 9) */ for (const k of Object.keys(AIS)) r[k] = await which(k); return r; };
 // ---------- нейросети по ключу API (запрос 33, решение 6): ключи — только здесь, в отдельном файле; окну — «ключ сохранён», странице, сети и журналу — никогда
 const KEYF = path.join(os.homedir(), '.agents-helper-keys.json');
 const AKEYS = {conns: []};
@@ -959,14 +991,44 @@ const KDEF = {claude: {name: 'Claude', url: 'https://api.anthropic.com', fmt: 'a
   gemini: {name: 'Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', fmt: 'openai'}};
 const kHide = (t, c) => { let s = String(t || ''); if (c && c.key) s = s.split(c.key).join('…'); return s.replace(/\b(sk|AIza|gsk|xai)[-_A-Za-z0-9]{8,}/g, '…').replace(/\*{3,}[A-Za-z0-9]{2,}/g, '…'); };
 const kHead = c => c.fmt === 'anthropic' ? {'x-api-key': c.key, 'anthropic-version': '2023-06-01'} : {authorization: 'Bearer ' + c.key};
-async function kFetch(c, p, body, sec) {
-  const r = await fetch(c.url.replace(/\/+$/, '') + p, {method: body ? 'POST' : 'GET', headers: Object.assign({'content-type': 'application/json'}, kHead(c)), body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout((sec || 60) * 1000)});
-  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+// срок запроса и остановка работы (ac) — одним сигналом
+function kSig(sec, ac) { if (!ac) return AbortSignal.timeout((sec || 60) * 1000); const x = new AbortController(), t = setTimeout(() => x.abort(new Error('нет ответа за ' + (sec || 60) + ' с')), (sec || 60) * 1000); t.unref(); if (ac.signal.aborted) x.abort(); else ac.signal.addEventListener('abort', () => x.abort(), {once: true}); return x.signal; }
+async function kFetch(c, p, body, sec, ac) {
+  const r = await fetch(c.url.replace(/\/+$/, '') + p, {method: body ? 'POST' : 'GET', headers: Object.assign({'content-type': 'application/json'}, kHead(c)), body: body ? JSON.stringify(body) : undefined, signal: kSig(sec, ac)});
+  return kRead(c, r);
+}
+async function kRead(c, r) { const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
   if (!r.ok) throw new Error(c.name + ': ' + r.status + ' ' + kHide(((j && (j.error && (j.error.message || j.error))) || t).toString().slice(0, 300), c));
   return j || {};
 }
 // список моделей сервиса — «Проверить»; модель по умолчанию — первая, если не выбрана
 async function kModels(c) { const j = await kFetch(c, c.fmt === 'anthropic' ? '/v1/models' : '/models', null, 30); return (j.data || j.models || []).map(m => String(m.id || m.name || '')).filter(Boolean).slice(0, 200); }
+// ответ потоком SSE (запрос 67, решение 13): on(событие); сервис ответил не потоком — весь ответ
+async function kStream(c, p, body, sec, on, ac) {
+  const r = await fetch(c.url.replace(/\/+$/, '') + p, {method: 'POST', headers: Object.assign({'content-type': 'application/json'}, kHead(c)), body: JSON.stringify(Object.assign({}, body, {stream: true})), signal: kSig(sec, ac)});
+  if (!r.ok || !/event-stream/i.test(r.headers.get('content-type') || '')) return kRead(c, r);
+  const td = new TextDecoder(); let buf = '';
+  for await (const ch of r.body) { buf += td.decode(ch, {stream: true}); let i;
+    while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l.startsWith('data:')) continue; let j = null; try { j = JSON.parse(l.slice(5)); } catch (e) { continue; }
+      if (j && j.error) throw new Error(c.name + ': ' + kHide(String(j.error.message || JSON.stringify(j.error)).slice(0, 300), c)); on(j); } }
+  return null;
+}
+// один шаг переписки с сервисом — целый ответ его формата; say(текст) — весь текст шага по мере появления
+async function kStep(c, bd, sec, say, ac) {
+  if (c.fmt === 'anthropic') { if (!say) return kFetch(c, '/v1/messages', bd, sec, ac); const B = []; let stop = '';
+    const all = await kStream(c, '/v1/messages', bd, sec, e => { const d = e.delta || {}, x = B[e.index];
+      if (e.type === 'content_block_start') { B[e.index] = Object.assign({}, e.content_block); if (e.content_block.type === 'tool_use') B[e.index]._j = ''; }
+      else if (e.type === 'content_block_delta' && x) { if (d.type === 'text_delta') { x.text = (x.text || '') + d.text; say(B.filter(y => y && y.type === 'text').map(y => y.text).join('')); } else if (d.type === 'input_json_delta') x._j += d.partial_json || ''; else if (d.type === 'thinking_delta') x.thinking = (x.thinking || '') + d.thinking; else if (d.type === 'signature_delta') x.signature = (x.signature || '') + d.signature; }
+      else if (e.type === 'message_delta' && d.stop_reason) stop = d.stop_reason; }, ac);
+    if (all) return all; return {stop_reason: stop, content: B.filter(Boolean).map(x => { if ('_j' in x) { const j = x._j; delete x._j; try { x.input = j ? JSON.parse(j) : x.input || {}; } catch (e) { x.input = {}; } } return x; })}; }
+  if (!say) return kFetch(c, '/chat/completions', bd, sec, ac); const m = {role: 'assistant', content: ''}, T = [];
+  const all = await kStream(c, '/chat/completions', bd, sec, e => { const d = ((e.choices || [])[0] || {}).delta || {}; if (typeof d.content === 'string' && d.content) { m.content += d.content; say(m.content); }
+    (d.tool_calls || []).forEach(k => { const i = k.index != null ? k.index : k.id ? T.length : Math.max(0, T.length - 1), t = T[i] || (T[i] = {type: 'function', function: {name: '', arguments: ''}}), f = k.function || {}; // остальные поля вызова (подпись рассуждений Gemini) возвращаются сервису как пришли
+      Object.entries(k).forEach(([n, v]) => { if (n !== 'function' && n !== 'index' && v != null) t[n] = v; }); if (f.name) t.function.name += f.name; if (f.arguments) t.function.arguments += f.arguments; }); }, ac);
+  if (all) return all; if (T.length) m.tool_calls = T.filter(Boolean); if (!m.content && T.length) m.content = null; return {choices: [{message: m}]};
+}
+// задание с картинками — в формате сервиса
+const kAsk = (c, prompt, imgs) => !imgs || !imgs.length ? prompt : c.fmt === 'anthropic' ? imgs.map(x => ({type: 'image', source: {type: 'base64', media_type: x.t, data: x.d}})).concat([{type: 'text', text: prompt}]) : [{type: 'text', text: prompt}].concat(imgs.map(x => ({type: 'image_url', image_url: {url: 'data:' + x.t + ';base64,' + x.d}})));
 async function kChat(c, model, prompt, sec) {
   if (c.fmt === 'anthropic') { const j = await kFetch(c, '/v1/messages', {model, max_tokens: 8192, messages: [{role: 'user', content: prompt}]}, sec); return (j.content || []).filter(x => x.type === 'text').map(x => x.text).join(''); }
   const j = await kFetch(c, '/chat/completions', {model, messages: [{role: 'user', content: prompt}]}, sec); const m = ((j.choices || [])[0] || {}).message || {};
@@ -1228,26 +1290,34 @@ async function aiLogin(k, device) {
 // разбор запроса страницы к нейросети (общий для /ai и /ai/start): подключение по ключу или программа по подписке; tl — число инструментов DMM (решение 9)
 async function aiPrep(b, o, tl) {
   const prompt = String(b.prompt || ''); if (!prompt.trim()) throw new Error('пустой запрос');
-  const sec = Math.min(1800, +b.timeout || 600), tn = tl ? '\nИнструменты DMM: ' + tl : '';
+  const imgs = (Array.isArray(b.images) ? b.images : []).slice(0, 20).map(x => ({t: /^image\/(png|jpeg|webp|gif)$/.test((x || {}).t) ? x.t : 'image/jpeg', d: String((x || {}).d || '')})).filter(x => x.d && !/[^A-Za-z0-9+/=]/.test(x.d)); // картинки задания (запрос 67, решение 13)
+  const sec = Math.min(1800, +b.timeout || 600), tn = (tl ? '\nИнструменты DMM: ' + tl : '') + (imgs.length ? '\nКартинки: ' + imgs.length : '');
   if (b.conn != null) { const c = kFind(b.conn); if (!c || !c.key) throw new Error('на этом устройстве нет нейросети по ключу «' + b.conn + '»');
     const m = String(b.model || '').trim() || c.model || ''; if (!m) throw new Error(c.name + ': выберите модель — «Проверить» в окне помощника');
     if (!/^[\w.:\/@-]{1,120}$/.test(m)) throw new Error('неверное имя модели');
     const a = await ask(o, 'ai', 'Запрос к нейросети по вашему ключу: ' + c.name + ' — оплачивается у сервиса', 'Сервис: ' + c.url + '\nМодель: ' + m + tn + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : ''), 'ai|key|' + c.name);
     if (a === 'deny') throw new Error('запрос запрещён пользователем');
-    return {c, m, prompt, sec}; }
+    return {c, m, prompt, sec, imgs}; }
   const k = String(b.prog || 'claude'), A = AIS[k]; if (!A) throw new Error('нет такой программы: ' + k + ' (claude, codex, gemini)');
   const m = String(b.model || '').trim(); if (m && !/^[\w.:\/@-]{1,80}$/.test(m)) throw new Error('неверное имя модели');
   const dev = TERMUX && AXK && !(DMMAPP && await aiOwn(k)); // своя программа DMM Helper (решение 7) — у себя
+  if (imgs.length && (dev || k === 'gemini')) throw new Error(A.t + (dev ? ' в Termux' : '') + ' картинки не принимает');
   if (dev) permNeed('termux'); // нейросеть в Termux — «Всё устройство» (запрос 9, решение 13а)
   const cwd = dev ? '' : within(b.cwd || '.'), cmd = A.c(m), dt = (dev ? 'Termux' : 'Папка: ' + cwd) + '\nКоманда: ' + cmd + tn + '\nЗапрос: ' + prompt.slice(0, 400) + (prompt.length > 400 ? '…' : '');
   let how = 'raw';
   if (dev) { if ((await ask(o, 'run', 'Запустить ' + A.t + ' по вашей подписке в Termux', dt, 'ai|' + k)) === 'deny') throw new Error('запуск запрещён пользователем'); }
   else how = await sbxAsk(o, 'run', 'Запустить ' + A.t + ' по вашей подписке', dt, 'ai|' + k, false, k);
-  return {k, A, m, prompt, sec, dev, cwd, cmd, how};
+  return {k, A, m, prompt, sec, dev, cwd, cmd, how, imgs};
 }
 // запуск программы по подписке; mcp — адрес MCP-сервера работы (решение 9): Claude Code — только инструменты DMM, Codex — инструменты DMM к своим
-async function aiExec(q, mcp, hold, gone) {
-  let cmd = q.cmd, f = '';
+async function aiExec(q, mcp, hold, gone, say) {
+  let cmd = q.cmd, f = '', inp = q.prompt, J = null; const IM = [], im = q.imgs || [];
+  if (q.k === 'claude' && !q.dev && (say || im.length)) { cmd = cmd.replace('--output-format text', '--output-format stream-json --verbose --include-partial-messages' + (im.length ? ' --input-format stream-json' : '')); J = {seg: 0, x: '', res: null, err: '', buf: '', td: new TextDecoder()}; // части ответа и картинки — построчным JSON (запрос 67, решение 13)
+    if (im.length) inp = JSON.stringify({type: 'user', message: {role: 'user', content: kAsk({fmt: 'anthropic'}, q.prompt, im)}}) + '\n'; }
+  if (q.k === 'codex' && im.length) { await fs.mkdir(AIDIR, {recursive: true}); for (const x of im) { const p = path.join(AIDIR, 'img-' + rid() + '.' + x.t.slice(6).replace('jpeg', 'jpg')); await fs.writeFile(p, Buffer.from(x.d, 'base64'), {mode: 0o600}); IM.push(p); } cmd = cmd.replace(/^codex exec/, 'codex exec' + IM.map(p => ' -i "' + p + '"').join('')); }
+  const line = l => { let e; try { e = JSON.parse(l); } catch (x) { return; } if (e.type === 'result') { J.res = String(e.result || ''); if (e.is_error) J.err = J.res || String(e.subtype || 'ошибка'); } if (e.type !== 'stream_event' || e.parent_tool_use_id) return; const v = e.event || {};
+    if (v.type === 'content_block_start' && (v.content_block || {}).type === 'text') { J.seg++; J.x = ''; } else if (v.type === 'content_block_delta' && (v.delta || {}).type === 'text_delta') { J.x += v.delta.text; if (say) say(J.x, J.seg); } };
+  const hold1 = p => { if (J) p.stdout.on('data', d => { J.buf += J.td.decode(d, {stream: true}); let i; while ((i = J.buf.indexOf('\n')) >= 0) { line(J.buf.slice(0, i)); J.buf = J.buf.slice(i + 1); } }); if (hold) hold(p); };
   if (mcp && q.k === 'claude') { f = path.join(AIDIR, 'mcp-' + rid() + '.json'); await fs.mkdir(AIDIR, {recursive: true});
     await fs.writeFile(f, JSON.stringify({mcpServers: {dmm: {type: 'http', url: mcp}}}), {mode: 0o600});
     cmd += ' --tools "" --strict-mcp-config --mcp-config "' + f + '" --allowedTools mcp__dmm'; }
@@ -1263,14 +1333,15 @@ async function aiExec(q, mcp, hold, gone) {
       if (q.how === 'sbx') { await sbxCreds(); const SK = SBXI && SBXI.kind;
         if ((SK === 'seatbelt' || SK === 'srt' || SK === 'sup') && q.k === 'codex') cmd = cmd.replace(/^codex exec/, 'codex exec --sandbox danger-full-access'); // macOS и Windows: своя песочница Codex внутри не встанет — песочница наша (решение 13ж, 13з)
         sb = await sbxWrap(sbxSh(cmd), {cwd: q.cwd, env, progs: [await whichP(q.k)], codex: q.k === 'codex'}); if (!sb) throw new Error('песочница перестала работать — запустите снова'); }
-      r = await shExec(cmd, q.cwd, q.prompt, q.sec, env, hold, sb); }
+      r = await shExec(cmd, q.cwd, inp, q.sec, env, hold || J ? hold1 : null, sb); }
     if (r.timedOut) throw new Error(q.A.t + ': нет ответа за ' + q.sec + ' с');
+    if (J && J.buf.trim()) line(J.buf); if (J && J.err) throw new Error(q.A.t + ': ' + J.err.slice(0, 600));
     if (r.code !== 0) throw new Error(q.A.t + ' завершился с кодом ' + r.code + (r.stderr.trim() ? ': ' + r.stderr.trim().slice(-600) : ''));
-    return r.stdout.trim();
-  } finally { if (f) await fs.rm(f, {force: true}).catch(() => {}); }
+    return J ? (J.res || '').trim() : r.stdout.trim();
+  } finally { for (const p of IM.concat(f ? [f] : [])) await fs.rm(p, {force: true}).catch(() => {}); }
 }
 H['/ai'] = async (b, o) => { const q = await aiPrep(b, o, 0);
-  if (q.c) return {text: (await kChat(q.c, q.m, q.prompt, q.sec)).trim(), conn: q.c.name};
+  if (q.c) return {text: (await kChat(q.c, q.m, kAsk(q.c, q.prompt, q.imgs), q.sec)).trim(), conn: q.c.name};
   return {text: await aiExec(q, '', null), prog: q.k}; };
 // ---------- нейросеть с инструментами DMM (запрос 33, решение 9): работа на помощнике, инструменты выполняет страница.
 // /ai/start → номер работы; /ai/poll — вызовы инструментов или итог (ждёт до 25 с); /ai/result — ответ инструмента; /ai/stop — остановить.
@@ -1284,40 +1355,44 @@ const ajTool = (j, name, input) => j.done ? Promise.resolve({out: 'Ошибка:
 const ajStr = v => typeof v === 'string' ? v : JSON.stringify(v === undefined ? null : v);
 // подключение по ключу с инструментами: формат Claude — tool_use, OpenAI — tool_calls; шагов — сколько передала страница
 async function kLoop(j, c, model, prompt, turns, sec) {
-  const tl = j.tools;
+  const tl = j.tools, ac = new AbortController(); let seg = 0; j.kill = () => ac.abort(); const step = bd => { const n = seg++; return kStep(c, bd, sec, j.parts ? x => ajPart(j, x, n) : null, ac); }; // остановили — запрос к сервису закрывается // части ответа — когда просит страница (запрос 67, решение 13)
   if (c.fmt === 'anthropic') { const bd = {model, max_tokens: 8192, messages: [{role: 'user', content: prompt}]};
     if (tl.length) bd.tools = tl.map(t => ({name: t.name, description: t.description, input_schema: t.inputSchema}));
-    for (let i = 0; i < turns && !j.done; i++) { const r = await kFetch(c, '/v1/messages', bd, sec), uses = (r.content || []).filter(x => x.type === 'tool_use');
+    for (let i = 0; i < turns && !j.done; i++) { const r = await step(bd), uses = (r.content || []).filter(x => x.type === 'tool_use');
       if (r.stop_reason !== 'tool_use' || !uses.length) return (r.content || []).filter(x => x.type === 'text').map(x => x.text).join('').trim();
       const res = await Promise.all(uses.map(async u => { const x = await ajTool(j, u.name, u.input); return {type: 'tool_result', tool_use_id: u.id, content: ajStr(x.out), is_error: !!x.err}; }));
       bd.messages.push({role: 'assistant', content: r.content}, {role: 'user', content: res}); } }
   else { const bd = {model, messages: [{role: 'user', content: prompt}]};
     if (tl.length) bd.tools = tl.map(t => ({type: 'function', function: {name: t.name, description: t.description, parameters: t.inputSchema}}));
-    for (let i = 0; i < turns && !j.done; i++) { const r = await kFetch(c, '/chat/completions', bd, sec), m = ((r.choices || [])[0] || {}).message || {}, calls = m.tool_calls || [];
+    for (let i = 0; i < turns && !j.done; i++) { const r = await step(bd), m = ((r.choices || [])[0] || {}).message || {}, calls = m.tool_calls || [];
       if (!calls.length) return (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(x => x.text || '').join('') : '').trim();
       const res = await Promise.all(calls.map(async k => { let a = {}; try { a = JSON.parse((k.function || {}).arguments || '{}'); } catch (e) {} const x = await ajTool(j, (k.function || {}).name, a); return {role: 'tool', tool_call_id: k.id, content: ajStr(x.out)}; }));
       bd.messages.push(m, ...res); } }
   if (j.done) return ''; throw new Error('слишком много вызовов инструментов подряд');
 }
-H['/ai/start'] = async (b, o) => {
-  const tools = (Array.isArray(b.tools) ? b.tools : []).filter(t => t && /^[A-Za-z0-9_-]{1,128}$/.test(String(t.name || ''))).slice(0, 500)
+// часть ответа: x — весь текст шага n; страница узнаёт не чаще раза в 120 мс
+const ajPart = (j, x, n) => { if (j.done) return; (j.part = j.part || new Map()).set(n, x); if (!j.pt) j.pt = setTimeout(() => { j.pt = 0; ajWake(j); }, 120); };
+const ajTools = L => (Array.isArray(L) ? L : []).filter(t => t && /^[A-Za-z0-9_-]{1,128}$/.test(String(t.name || ''))).slice(0, 500)
     .map(t => ({name: String(t.name), description: String(t.description || '').slice(0, 4000), inputSchema: t.inputSchema && typeof t.inputSchema === 'object' ? t.inputSchema : {type: 'object', properties: {}}}));
-  const q = await aiPrep(b, o, tools.length), turns = Math.max(1, Math.min(100, +b.turns || 12));
-  const j = {id: rid(), o, key: rid() + rid(), tools, ev: [], calls: new Map(), wake: [], done: false, sec: q.sec, text: '', err: '', kill: null, seen: Date.now()}; AIJ.set(j.id, j);
+const ajNew = (o, tools, sec) => { const j = {id: rid(), o, key: rid() + rid(), tools, ev: [], calls: new Map(), wake: [], done: false, sec, text: '', err: '', kill: null, seen: Date.now()}; AIJ.set(j.id, j); return j; };
+H['/ai/start'] = async (b, o) => {
+  const tools = ajTools(b.tools), q = await aiPrep(b, o, tools.length), turns = Math.max(1, Math.min(100, +b.turns || 12)), j = ajNew(o, tools, q.sec); j.parts = !!b.parts;
   const mcp = tools.length && !q.c && (q.k === 'claude' || q.k === 'codex') && !q.dev ? 'http://127.0.0.1:' + MPORT + '/aimcp/' + j.key : ''; // инструменты DMM: Claude Code и Codex, на Windows — тоже (решение 13з); Gemini CLI — нет (запрос 9, «Что не сделано»)
   const hold = p => { j.kill = () => { try { if (process.platform === 'win32') execFile('taskkill', ['/pid', String(p.pid), '/t', '/f'], () => {}); else process.kill(-p.pid, 'SIGTERM'); } catch (e) { try { p.kill(); } catch (x) {} } };
     if (j.done) j.kill(); }; // остановили до запуска — снять сразу
-  (q.c ? kLoop(j, q.c, q.m, q.prompt, turns, q.sec) : aiExec(q, mcp, hold, () => j.done))
+  (q.c ? kLoop(j, q.c, q.m, kAsk(q.c, q.prompt, q.imgs), turns, q.sec) : aiExec(q, mcp, hold, () => j.done, j.parts ? (x, n) => ajPart(j, x, n) : null))
     .then(t => ajEnd(j, null, t), e => ajEnd(j, e));
   return {job: j.id, tools: q.c || mcp ? tools.length : 0}; // 0 — инструменты DMM этой программе не даются (Gemini CLI, Termux): ответ текстом
 };
 const ajGet = (b, o) => { const j = AIJ.get(String(b.job || '')); if (!j || j.o !== o) throw new Error('нет такой работы (помощник перезапущен?)'); j.seen = Date.now(); return j; };
 H['/ai/poll'] = async (b, o) => { const j = ajGet(b, o);
-  if (!j.ev.length && !j.done) await new Promise(r => { let f; const t = setTimeout(() => { j.wake = j.wake.filter(x => x !== f); r(); }, Math.min(25000, +b.wait || 25000)); f = () => { clearTimeout(t); r(); }; j.wake.push(f); });
+  const news = () => j.ev.length || j.done || (j.part && j.part.size && !j.pt);
+  if (!news()) await new Promise(r => { let f; const t = setTimeout(() => { j.wake = j.wake.filter(x => x !== f); r(); }, Math.min(25000, +b.wait || 25000)); f = () => { clearTimeout(t); r(); }; j.wake.push(f); });
   j.seen = Date.now();
-  if (j.ev.length) return {calls: j.ev.splice(0)};
-  if (!j.done) return {wait: true};
-  AIJ.delete(j.id); if (j.err) throw new Error(j.err); return {done: true, text: j.text}; };
+  const r = {}; if (j.part && j.part.size) { r.part = [...j.part].map(([n, x]) => ({n, x})); j.part.clear(); }
+  if (j.ev.length) return Object.assign(r, {calls: j.ev.splice(0)});
+  if (!j.done) return Object.assign(r, {wait: true});
+  AIJ.delete(j.id); if (j.err) throw new Error(j.err); return Object.assign(r, {done: true, text: j.text}); };
 H['/ai/result'] = async (b, o) => { const j = ajGet(b, o), c = j.calls.get(String(b.id || '')); if (c) { j.calls.delete(String(b.id)); c.ok({out: b.out, err: !!b.err}); } return {ok: !!c}; };
 H['/ai/stop'] = async (b, o) => { const j = AIJ.get(String(b.job || '')); if (j && j.o === o) { if (j.kill) j.kill(); ajEnd(j, new Error('остановлено')); AIJ.delete(j.id); } return {ok: !!j}; };
 // страница пропала (нет /ai/poll 2 минуты; пока страница выполняет инструмент — ждёт ответа, ожидание разрешения тоже, но не дольше срока работы) — работа
@@ -1379,21 +1454,24 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const CFT_PF = WIN ? (process.arch === 'ia32' ? 'win32' : 'win64') : MAC ? (process.arch === 'arm64' ? 'mac-arm64' : 'mac-x64') : process.arch === 'x64' ? 'linux64' : '';
 const CFT_BIN = d => path.join(d, 'chrome-' + CFT_PF, WIN ? 'chrome.exe' : MAC ? 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' : 'chrome');
 // zip без внешних программ (Chrome for Testing — zip): файлы, папки, ссылки, права
-async function unzip(buf, dest) {
-  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('архив повреждён');
-  const root = path.resolve(dest); let n = buf.readUInt16LE(e + 10), p = buf.readUInt32LE(e + 16);
-  while (n--) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('архив повреждён');
-    const m = buf.readUInt16LE(p + 10), cs = buf.readUInt32LE(p + 20), fl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), ext = buf.readUInt32LE(p + 38) >>> 16, lo = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + fl); p += 46 + fl + xl + cl;
-    const out = path.resolve(root, name); if (out !== root && !out.startsWith(root + path.sep)) throw new Error('архив повреждён');
-    if (name.endsWith('/')) { await fs.mkdir(out, {recursive: true}); continue; }
-    const ds = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28), raw = buf.subarray(ds, ds + cs);
-    const data = m === 0 ? raw : m === 8 ? zlib.inflateRawSync(raw) : null; if (!data) throw new Error('архив: неизвестное сжатие');
-    await fs.mkdir(path.dirname(out), {recursive: true});
-    if ((ext & 0o170000) === 0o120000) { await fs.rm(out, {force: true}); await fs.symlink(data.toString('utf8'), out); }
-    else await fs.writeFile(out, data, {mode: (ext & 0o777) || 0o644});
-  }
+async function unzip(src, dest) { // src — содержимое или путь к файлу: большой архив целиком в память не читается
+  const fh = Buffer.isBuffer(src) ? null : await fs.open(src), len = fh ? (await fh.stat()).size : src.length, bad = () => { throw new Error('архив повреждён'); };
+  const rd = async (a, b) => { if (!fh) return src.subarray(a, b); const x = Buffer.alloc(Math.max(0, Math.min(b, len) - a)); await fh.read(x, 0, x.length, a); return x; };
+  try { const end = await rd(Math.max(0, len - 65557), len); let e = end.length - 22; while (e >= 0 && end.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) bad();
+    const root = path.resolve(dest), at = end.readUInt32LE(e + 16), buf = await rd(at, at + end.readUInt32LE(e + 12)); let n = end.readUInt16LE(e + 10), p = 0; if (at === 0xffffffff || n === 0xffff) throw new Error('архив: zip64 не поддерживается');
+    while (n--) {
+      if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) bad();
+      const m = buf.readUInt16LE(p + 10), cs = buf.readUInt32LE(p + 20), fl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), ext = buf.readUInt32LE(p + 38) >>> 16, lo = buf.readUInt32LE(p + 42);
+      const name = buf.toString('utf8', p + 46, p + 46 + fl); p += 46 + fl + xl + cl;
+      const out = path.resolve(root, name); if (out !== root && !out.startsWith(root + path.sep)) bad(); if (cs === 0xffffffff || lo === 0xffffffff) throw new Error('архив: zip64 не поддерживается');
+      if (name.endsWith('/')) { await fs.mkdir(out, {recursive: true}); continue; }
+      if (m !== 0 && m !== 8) throw new Error('архив: неизвестное сжатие'); const lh = await rd(lo, lo + 30), ds = lo + 30 + lh.readUInt16LE(26) + lh.readUInt16LE(28), link = (ext & 0o170000) === 0o120000, mode = (ext & 0o777) || 0o644;
+      await fs.mkdir(path.dirname(out), {recursive: true});
+      if (fh && !link && cs > 1e6) { const g = fsSync.createReadStream(src, {start: ds, end: ds + cs - 1}), w = fsSync.createWriteStream(out, {mode}); await (m === 8 ? pipeline(g, zlib.createInflateRaw(), w) : pipeline(g, w)); continue; }
+      const raw = await rd(ds, ds + cs), data = m === 0 ? raw : zlib.inflateRawSync(raw);
+      if (link) { await fs.rm(out, {force: true}); await fs.symlink(data.toString('utf8'), out); }
+      else await fs.writeFile(out, data, {mode});
+    } } finally { if (fh) await fh.close(); }
 }
 let cftP = null;
 // браузеры устройства — семейство Chromium (управляются по протоколу DevTools): [{name, bin}]; Chrome for Testing скачивается, когда понадобится
@@ -2540,7 +2618,7 @@ const PERM_HW = [
   {id: 'sms', title: 'СМС', what: 'Читать СМС; отправить — каждый раз с вопросом здесь, кому и какой текст.', android: ['READ_SMS', 'SEND_SMS'], has: 'tel', rs15: 1},
   {id: 'calls', title: 'Звонки', what: 'Журнал звонков, ответить на входящий; позвонить — каждый раз с вопросом здесь, кому.', android: ['READ_CALL_LOG', 'CALL_PHONE', 'ANSWER_PHONE_CALLS', 'READ_PHONE_STATE'], has: 'tel'},
   {id: 'pfiles', title: 'Файлы телефона', what: 'Общие папки (фото, загрузки, документы): список, копия в рабочую папку и обратно.', android: ['READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE']},
-  {id: 'notifs', title: 'Уведомления других приложений', what: 'Читать текущие и новые уведомления.', sp: 'notifs', rs: 1},
+  {id: 'notifs', title: 'Уведомления других приложений', what: 'Читать текущие и новые уведомления; ответить на сообщение — каждый раз с вопросом здесь, кому и какой текст.', sp: 'notifs', rs: 1},
   {id: 'usage', title: 'Использование приложений', what: 'Сколько времени в каком приложении.', sp: 'usage', rs15: 1},
   {id: 'screenrec', title: 'Видео экрана', what: 'Запись экрана заданной длины в файл; Android каждый раз спрашивает «Начать запись».', note: 'Android спросит при каждой записи'},
   {id: 'nfc', title: 'NFC', what: 'Прочитать метку или карту, поднесённую к телефону (окно DMM Helper откроется и попросит поднести; экран включён и разблокирован).', has: 'nfc'},
@@ -2580,6 +2658,9 @@ H['/hw'] = async (b, o) => {
   const a = Object.assign({}, b.args || {});
   if (cap === 'sms' && op === 'send') { if ((await ask(o, 'hw', 'Отправить СМС', 'Кому: ' + String(a.to || '') + '\nТекст: ' + String(a.text || ''))) === 'deny') throw new Error('отправка СМС запрещена пользователем'); }
   if (cap === 'calls' && op === 'dial') { if ((await ask(o, 'hw', 'Позвонить', 'Кому: ' + String(a.number || ''))) === 'deny') throw new Error('звонок запрещён пользователем'); }
+  if (cap === 'notifs' && op === 'reply') { if (APKV < VAB) throw new Error('ответ из уведомления — с DMM Helper сборки ' + VAB); if (!String(a.text || '').trim()) throw new Error('нужен text'); // приложение и беседа — у телефона, а не со слов агента; перед отправкой служба сверяет их ещё раз (запрос 67, решение 23)
+    const n = await hwCall({op: 'run', cap, act: 'one', args: {id: String(a.id || '')}}); a.app = n.app; a.title = n.title;
+    if ((await ask(o, 'hw', 'Ответить на сообщение', 'Приложение: ' + (n.name || n.app) + '\nКому: ' + n.title + '\nТекст: ' + a.text)) === 'deny') throw new Error('ответ на сообщение запрещён пользователем'); }
   for (const k of ['file', 'src', 'dst']) if (a[k] != null && !(cap === 'pfiles' && ((op === 'copy_in' && k === 'src') || (op === 'copy_out' && k === 'dst')))) a[k] = within(a[k]); // путь в рабочей папке; путь общей папки телефона проверяет служба
   if (HWEXT[cap] && ['photo', 'video', 'record', 'track_start', 'rec'].includes(op) && !a.file) { await fs.mkdir(path.join(DIR, 'phone'), {recursive: true}); await inReal(path.join(DIR, 'phone')); a.file = path.join(DIR, 'phone', cap + '-' + new Date().toISOString().replace(/[:.]/g, '-') + HWEXT[cap]); }
   if (a.file) await fs.mkdir(path.dirname(a.file), {recursive: true});
@@ -2600,9 +2681,9 @@ async function axOpen() {
   const q = [], X = {dead: false}; let buf = '';
   const end = () => { X.dead = true; q.splice(0).forEach(w => w.bad(new Error('приложения телефона: связь со службой DMM Helper прервалась'))); };
   so.setEncoding('utf8'); so.on('close', end); so.on('error', end);
-  so.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); const w = q.shift(); if (w) l[0] === '!' ? w.bad(new Error(l.slice(1))) : w.ok(l); } });
+  so.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); const w = q.shift(); if (!w && X.line) X.line(l); else if (w) l[0] === '!' ? w.bad(new Error(l.slice(1))) : w.ok(l); } });
   X.cmd = l => new Promise((ok, bad) => { if (X.dead) return bad(new Error('приложения телефона: служба DMM Helper не отвечает')); q.push({ok, bad}); so.write(l + '\n'); });
-  X.end = () => so.destroy();
+  X.end = () => so.destroy(); X.put = l => { if (!X.dead) so.write(l + '\n'); }; // put и line — соединение голосового помощника: строки без ответов (запрос 67, решение 4)
   await X.cmd(key); return X;
 }
 // палец вместо курсора: path — куда палец передвинут (прижат — путь жеста), btn — прижать и отпустить (касание или жест по пути),
@@ -3125,6 +3206,12 @@ async function win(req, res, u, origin) {
   if (u.pathname === '/k' && req.method === 'GET') { const h = Buffer.from(String(req.headers['x-dmm-win'] || '')), w = Buffer.from(WINS); /* ключ окна — только окну DMM Helper с его секретом (запрос 49, решение 2) */
     if (!WINS || h.length !== w.length || !crypto.timingSafeEqual(h, w)) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, {key: KEY}); }
   const own = k => k === KEY && (!origin || SELF.includes(origin));
+  /* голосовой помощник (запрос 67, решение 19) */
+  if (u.pathname === '/vas' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); return send(res, 200, vaSet()); }
+  if (u.pathname === '/vas/file' && req.method === 'POST') { if (!own(req.headers['x-key']) || !origin) return send(res, 403, {error: 'нет доступа'}); const f = path.join(VCD, '.in-' + rid()); // пакет модели речи — файлом: архив бывает больше памяти
+    try { if (!vaOn()) throw new Error('голосового помощника на этом устройстве нет'); if (VCG.p) throw new Error('Подождите: добавляется «' + VCG.name + '»'); const raw = (await sbxInfo()).kind === 'none', pw = decodeURIComponent(req.headers['x-pw'] || ''); if (raw && !cfg.sbxOff) { const e = pw ? await netPwBad(pw) : 'Введите пароль сети: песочницы на этом телефоне нет'; if (e) throw new Error(e); }
+      await fs.mkdir(VCD, {recursive: true, mode: 0o700}); await pipeline(req, fsSync.createWriteStream(f, {mode: 0o600})); vcAdd(f, {raw}).catch(() => {}).then(() => fs.rm(f, {force: true})); return send(res, 200, {ok: true}); } catch (e) { req.resume(); fs.rm(f, {force: true}).catch(() => {}); return send(res, 200, {error: String(e.message || e)}); } }
+  if (u.pathname === '/vas' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); try { return send(res, 200, await vaOp(b)); } catch (e) { return send(res, 200, {error: String((e && e.message) || e)}); } }
   if (u.pathname === '/wsbx' && req.method === 'GET') { if (!own(u.searchParams.get('key'))) return send(res, 403, {error: 'нет доступа'}); const S = SBXI || (PYX || process.platform === 'win32' || process.platform === 'darwin' || (!TERMUX && await which('python3')) ? await sbxInfo() : {kind: 'unk'}); /* окно не ставит Python само: его ставит первая программа агента (решение 13д) */ return send(res, 200, {kind: S.kind, name: SBX_T[S.kind], why: S.why || '', off: !!cfg.sbxOff, win: process.platform === 'win32' || !!SRTT, srts: SRTS, srtNo: !!cfg.srtNo, own: !!cfg.srtOwn, srtMsg: SRTM}); }
   if (u.pathname === '/wsbx' && req.method === 'POST') { const b = await body(req); if (!own(b.key) || !origin) return send(res, 403, {error: 'нет доступа'}); // «Работать без песочницы» — паролем сети один раз (решение 13д)
     if (b.op === 'srtinstall') { delete cfg.srtNo; delete cfg.srtUpd; SBXI = null; SRTM = ''; sbxInfo(true).catch(() => {}); return send(res, 200, {ok: true}); } // «Поставить песочницу Windows» (решение 13з, 4)
@@ -3707,7 +3794,17 @@ function choose(t,id,k,w,o){const L=(t.alt||{})[id]||[],cur=t.rows.find(r=>r._id
   const row=Object.assign({},pick,{_c:c});delete row._del;const i=t.rows.findIndex(r=>r._id===id);if(i>=0)t.rows[i]=row;else{t.rows.push(row);t.rows.sort((x,y)=>x._id<y._id?-1:1)}delete t.del[id];return 'set'}
 /* выбор части на «m» в окне: отметка — потомок обеих, отпечаток выбранного набора */
 function mchoose(t,other,w){const c=vbump(vjoin(t.mr&&t.mr.c,other&&other.mr&&other.mr.c),w);t.mr={c,f:hs(mset(t))};return t}
-return {hs,canon,tv,vcmp,vjoin,vbump,tidOf,cidOf,ensure,migrate,remember,stamp,merge,mergeTable,choose,mchoose,mset,rowKey,newId,isM,isN};
+/* переписка Ассистента (запрос 67, решение 10в): W — сторона, чья переписка берётся, L — другая. Сообщения с id — с обеих сторон: из двух видов одного — с большим up, место — по времени at;
+   удалённое (del: id → время, последние 200) не возвращается; сообщения без id — только стороны W. Остановка у L старее — из неё только слова пользователя после остановки и ответы ходов, начатых после неё (tn) */
+function chatJoin(W,L){W=obj(W);L=obj(L);const A=Array.isArray(W.msgs)?W.msgs:[],B=Array.isArray(L.msgs)?L.msgs:[],S=+W.stop||0,old=S>(+L.stop||0),u=m=>+(m&&(m.up||m.at))||0,del={};
+  [obj(L.del),obj(W.del)].forEach(D=>Object.entries(D).forEach(([k,v])=>{if((+v||0)>(del[k]||0))del[k]=+v||0}));
+  const out=A.filter(m=>m&&!(m.id&&del[m.id])),at=new Map(out.map((m,i)=>[m.id,i]).filter(x=>x[0])),add=[];
+  B.forEach(m=>{if(!m||!m.id||del[m.id])return;const i=at.get(m.id);if(i!=null){if(u(m)>u(out[i]))out[i]=m;return}if(old&&!(m.role==='user'?(+m.at||0)>S:(+m.tn||0)>S))return;add.push(m)});
+  add.forEach(m=>{let i=out.length;while(i>0&&(+out[i-1].at||0)>(+m.at||0))i--;out.splice(i,0,m)});
+  return {msgs:out.slice(-Math.max(60,A.length)),del:Object.fromEntries(Object.entries(del).sort((a,b)=>a[1]-b[1]).slice(-200))}}
+/* самое большое время изменения переписки: сообщения и удаления */
+const chatUp=C=>Math.max(0,...(Array.isArray(obj(C).msgs)?C.msgs:[]).map(m=>+(m&&(m.up||m.at))||0),...Object.values(obj(obj(C).del)).map(v=>+v||0));
+return {hs,canon,tv,vcmp,vjoin,vbump,tidOf,cidOf,ensure,migrate,remember,stamp,merge,mergeTable,choose,mchoose,mset,rowKey,newId,isM,isN,chatJoin,chatUp};
 })();
 /* ROWMERGE-END */
 // таблицы копии — по строкам (запрос 50, решение 5): своя копия a, пришедшая b; how — откуда: 'tab' (вкладка), 'page' (страница движка, движок в Node), 'dev' (другой помощник)
@@ -3731,10 +3828,12 @@ function srvMerge(s, data, from) { const F = s.fin || (s.fin = {}), ft = id => +
     return W; });
   cur.forEach((E, id) => { if (!inc.some(x => x && x.id === id) && E.ck && String(E.ck.by || '').startsWith('dev:')) d.dialogs.push(E); });
   const EC = (s.data && s.data.chat) || {}, IC = data.chat || {}, ES = +EC.stop || 0, IS = +IC.stop || 0, dead = (T, S) => !!(T && S && (+(T.t0 || T.at) || 0) <= S); // «Остановить» (запрос 58, решение 9): переписка с более новой остановкой — целиком, мёртвый ход снимается
-  if (ES !== IS) { const ET = srvTurn(s), W = IS > ES ? IC : EC; d.chat = Object.assign({}, W, {turn: dead(W.turn, Math.max(ES, IS)) ? null : (W.turn || null)});
+  const J = (W, O) => Object.assign({}, W, RowMerge.chatJoin(W, O)); // сообщения с id сходятся с обеих сторон (запрос 67, решение 10в)
+  if (ES !== IS) { const ET = srvTurn(s), W = IS > ES ? IC : EC; d.chat = Object.assign({}, J(W, IS > ES ? EC : IC), {turn: dead(W.turn, Math.max(ES, IS)) ? null : (W.turn || null)});
     if (IS > ES && ET && ET.by === me && dead(ET, IS) && (SRV_P.has(s.id) || SRV_ST.has(s.id))) s.cmd = (s.cmd || []).concat([{c: 'tstop'}]); }
-  else { const ET = srvTurn(s), IT = data.chat && data.chat.turn; // ход Ассистента ведёт этот помощник (запрос 54): копия вкладки его не стирает; вкладка взяла ход позже — здесь он отпускается
-    if (ET && ET.by === me && snd !== me && !(IT && IT.by === me)) { if (IT && (+IT.at || 0) > (+ET.at || 0)) { if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'tpark'}]); } else d.chat = s.data.chat; } }
+  else { let W = IC; const ET = srvTurn(s), IT = data.chat && data.chat.turn; // ход Ассистента ведёт этот помощник (запрос 54): копия вкладки его не стирает; вкладка взяла ход позже — здесь он отпускается
+    if (ET && ET.by === me && snd !== me && !(IT && IT.by === me)) { if (IT && (+IT.at || 0) > (+ET.at || 0)) { if (SRV_P.has(s.id) || SRV_ST.has(s.id)) s.cmd = (s.cmd || []).concat([{c: 'tpark'}]); } else W = EC; }
+    if (data.chat || W === EC) d.chat = J(W, W === EC ? IC : EC); }
   if (d.chat && dead(d.chat.turn, +d.chat.stop || 0)) d.chat = Object.assign({}, d.chat, {turn: null});
   { const x = SRV_P.get(s.id); if (x && x.led) lost.forEach(id => x.led.delete(id)); }
   if (lost.length && (SRV_P.has(s.id) || SRV_ST.has(s.id))) s.cmd = (s.cmd || []).concat(lost.map(id => ({c: 'park', d: id})));
@@ -3752,6 +3851,7 @@ async function srvPut(b, o, from, nt) {
   if (b.pref && typeof b.pref === 'object') s.pref = Object.fromEntries(Object.entries(b.pref).slice(0, 200).map(([k, v]) => [String(k), String(v)])); // «Конкретное устройство» правила диалога: id устройства сети
   if (o) { s.o = o; if (nt != null) s.net = !!nt; /* копия от помощника прежней версии о сети не говорит — как было */ } s.beats = s.beats || {}; // net — сайт вошёл в сеть паролем: его работе доступны остальные устройства (решение 26г)
   { const bk = from || String(b.by || 'tab'); if (!(s.gone || {})[bk]) s.beats[bk] = Date.now(); } s.done = false; // копия ушедшей вкладки её «на связи» не делает (запрос 60)
+  if (!String(from || '').startsWith('dev:')) s.at = Date.now(); if (VA.s === s) vaPush({t: 'put'}); // время копии со страницы; голосовому помощнику — свежая переписка (запрос 67, решение 10)
   SRV.set(id, s); await srvKeep(s); return s; }
 H['/srv/copy'] = async (b, o, nt) => { if (!(await srvCan())) throw new Error('на этом устройстве нет движка DMM и браузера для работы без окна');
   const s = await srvPut(b, o, '', !!nt); const page = engFits(s); // движок этого формата данных есть — код страницы не нужен
@@ -3763,12 +3863,12 @@ H['/srv/tq/ack'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) return {
 H['/srv/give/seen'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) return {ok: true}; const g = (s.give || []).find(x => x.q === String(b.q || '')); if (g && !g.seen) { g.seen = {by: String(b.by || '').slice(0, 60), at: Date.now()}; await srvKeep(s); srvShare(s); } return {ok: true}; }; // отпечаток таблиц копии: вкладка раз в 10 с сверяет свои (запрос 50, решение 5)
 H['/srv/beat'] = async b => { const t = Date.now(); for (const id of (Array.isArray(b.ids) ? b.ids : []).map(String)) { const s = SRV.get(id); if (s) { if (s.gone) delete s.gone[String(b.by || 'tab')]; s.beats[String(b.by || 'tab')] = t; srvTell(s, 'beat', {id, by: String(b.by || 'tab')}); } } return {ok: true}; };
 H['/srv/list'] = async () => ({srv: await srvCan(), items: [...SRV.values()].map(s => ({id: s.id, name: s.name, run: SRV_P.has(s.id), wait: s.wait || '', done: !!s.done, dev: cfg.net.id,
-  turn: (T => T ? {by: String(T.by || ''), at: +T.at || 0, t0: +T.t0 || 0} : null)(srvTurn(s)), cn: ((s.data && s.data.chat && s.data.chat.msgs) || []).length, // ход Ассистента и число сообщений переписки (запрос 54)
+  turn: (T => T ? {by: String(T.by || ''), at: +T.at || 0, t0: +T.t0 || 0} : null)(srvTurn(s)), cn: ((s.data && s.data.chat && s.data.chat.msgs) || []).length, cu: RowMerge.chatUp((s.data && s.data.chat) || {}), // ход Ассистента и число сообщений переписки (запрос 54)
   dialogs: srvDl(s).filter(D => D.ck).map(D => ({d: D.id, by: D.ck.by, at: +D.ck.at || 0})), fin: Object.entries(s.fin || {}).map(([d, f]) => ({d, t: +(f && f.t) || 0, seq: +(f && f.seq) || 0, n: +(f && f.n) || 0}))}))});
 H['/srv/get'] = async b => { const s = SRV.get(srvId(b.id)), t = Date.now();
   const alive = s ? Object.fromEntries(srvDl(s).filter(D => D.ck && String(D.ck.by || '').startsWith('dev:')).map(D => [D.id, t - (+(s.beats || {})[D.ck.by] || 0) < SRV_T])) : {}; // работа диалога на устройстве идёт: его отметки свежие
   return s ? {id: s.id, name: s.name, time: s.time, data: s.data, wait: s.wait || '', asks: s.asks || {}, alive, run: SRV_P.has(s.id), done: !!s.done, dev: cfg.net.id} : {none: true}; };
-H['/srv/cmd'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) throw new Error('нет копии этого сохранения'); const c = b.cmd && typeof b.cmd === 'object' ? b.cmd : {};
+H['/srv/cmd'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) throw new Error('нет копии этого сохранения'); const c = b.cmd && typeof b.cmd === 'object' ? b.cmd : {}; if (/^va/.test(String(c.c || ''))) throw new Error('нет такой команды');
   s.cmd = (s.cmd || []).concat([{d: String(c.d || ''), c: String(c.c || ''), text: c.text == null ? undefined : String(c.text).slice(0, 100000), to: c.to, i: c.i, k: c.k == null ? undefined : String(c.k).slice(0, 100), yes: !!c.yes}]).slice(-100); return {ok: true}; };
 // работа диалога d (нет — всех) уходит отсюда к странице by: страница-сервер отпускает её, снимок отдаётся
 H['/srv/take'] = async b => { const s = SRV.get(srvId(b.id)); if (!s) throw new Error('нет копии этого сохранения'); const by = String(b.by || ''), d = b.d ? String(b.d) : '';
@@ -3901,7 +4001,7 @@ const srvActs = a => !(a.startsWith('/srv/') || a.startsWith('/net') || a.starts
 async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent = first; if (process.env.DMM_PAGE_LOG && pth !== '/cmd' && pth !== '/beat') console.log('Страница движка: запрос ' + pth);
   try {
     if (pth === '/boot') { const led = ent[1].led || (ent[1].led = new Set()); srvMine(s).forEach(D => { if (tent || D.id === String(b.d || '')) led.add(D.id); }); // страница получила этот снимок — дальше она ведёт диалог
-      return R(200, Object.assign({id: s.id, name: s.name, time: s.time, data: s.data, cfg: s.cfg || {}, dev: cfg.net.id, via: !!s.net && netOn()}, tent ? {key: ent[1].key} : {})); }
+      return R(200, Object.assign({id: s.id, name: s.name, time: s.time, data: s.data, cfg: s.cfg || {}, dev: cfg.net.id, va: VA.on && VA.s === s ? vaNow() : undefined, via: !!s.net && netOn()}, tent ? {key: ent[1].key} : {})); }
     if (pth === '/put') { if (b.data && typeof b.data === 'object') { const mine = new Map(srvMine(s).map(D => [D.id, D])), led = ent[1].led || (ent[1].led = new Set()), me = srvMe();
         const inc = Array.isArray(b.data.dialogs) ? b.data.dialogs : []; led.forEach(id => { if (!mine.has(id)) led.delete(id); }); // работу диалога у неё забрали — она его больше не ведёт
         inc.forEach(D => { if (D && D.ck && D.ck.by === me) led.add(D.id); }); // диалоги, которые эта страница сама ведёт (присылала со своей отметкой)
@@ -3910,6 +4010,7 @@ async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent
         const d = Object.assign({}, b.data); d.dialogs = inc.map(D => !D || own(D) || !srvDl(s).some(x => x.id === D.id) ? D : srvDl(s).find(x => x.id === D.id));
         srvDl(s).forEach(E => { if (!d.dialogs.some(x => x && x.id === E.id)) d.dialogs.push(E); }); /* диалоги, которых у страницы нет (новые, с других устройств), остаются */
         { const T = tblMerge(s.data, b.data, 'page'); d.tables = T.tables; d.tdel = T.tdel; d.v = T.whole ? (T.v || 18) : Math.max(+d.v || 0, 19); }
+        { const EC = (s.data && s.data.chat) || {}, IC = b.data.chat, ES = +EC.stop || 0, IS = +((IC || {}).stop) || 0; if (IC) d.chat = IS >= ES ? Object.assign({}, IC, RowMerge.chatJoin(IC, EC)) : Object.assign({}, EC, RowMerge.chatJoin(EC, IC), {turn: IC.turn && (+(IC.turn.t0 || IC.turn.at) || 0) > ES ? IC.turn : EC.turn || null}); } // переписка сходится по сообщениям; остановка — более новая (запрос 67, решение 10в)
         if (s.data && Array.isArray(s.data.widgets)) d.widgets = s.data.widgets; /* раздел виджетов страница не меняет: её правки виджетов — записями tq (запрос 50, решение 4, м18) */ s.data = wqApply(s, d); } s.time = String(b.time || s.time || ''); s.beats[srvMe()] = s.pb = Date.now(); await srvKeep(s); srvShare(s); return R(200, {ok: true}); }
     if (pth === '/net') { const nf = ent[1].net || (ent[1].net = mkNet(new Set(engAllow(s).map(x => String(x).toLowerCase())))); // сеть страницы движка — через помощника, с проверкой адреса (запрос 55, решение 7)
       const bd = b.b && typeof b.b === 'object' ? Buffer.from(String(b.b.b64 || ''), 'base64') : b.b != null ? String(b.b) : undefined;
@@ -3917,7 +4018,8 @@ async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent
       if (buf.length > 60e6) return R(413, {error: 'ответ больше 60 МБ'}); const hh = {}; r.headers.forEach((v, k) => { hh[k] = v; });
       return R(200, {st: r.status, h: hh, u: r.url, b: buf.toString('base64')}); }
     if (pth === '/beat') { s.beats[srvMe()] = s.pb = Date.now(); srvTell(s, 'beat', {id: s.id, by: srvMe()}); return R(200, {ok: true}); }
-    if (pth === '/cmd') { const mine = new Set(srvMine(s).map(D => D.id)), L = (s.cmd || []).filter(c => c.c === 'park' || !c.d || c.here || mine.has(c.d)); /* «отпустить» — и тот диалог, который у неё уже взяли */ s.cmd = (s.cmd || []).filter(c => !L.includes(c)); return R(200, {cmd: L, tv: RowMerge.tv(s.data), wv: sha256(JSON.stringify((s.data && s.data.widgets) || [])).slice(0, 16), ck: Object.fromEntries(srvDl(s).map(D => [D.id, (D.ck && D.ck.by) || ''])), off: Object.entries(s.dd || {}).filter(([, v]) => Array.isArray(v) && !v.includes(cfg.net.id)).map(([k]) => k) }); } // отметки работы диалогов — свежие, для сообщений виджета (запрос 50, решение 4, м1)
+    if (pth === '/cmd') { const va = VA.on && VA.s === s; if (va && !vaRdy(s) && !(s.cmd || []).length) await vaWait(2000); // вызван голосовой помощник: команда — сразу (запрос 67, решение 10а)
+      const mine = new Set(srvMine(s).map(D => D.id)), L = (s.cmd || []).filter(c => c.c === 'park' || !c.d || c.here || mine.has(c.d)); /* «отпустить» — и тот диалог, который у неё уже взяли */ s.cmd = (s.cmd || []).filter(c => !L.includes(c)); return R(200, {cmd: L.concat(vaTake(s)), va: va || undefined, tv: RowMerge.tv(s.data), wv: sha256(JSON.stringify((s.data && s.data.widgets) || [])).slice(0, 16), ck: Object.fromEntries(srvDl(s).map(D => [D.id, (D.ck && D.ck.by) || ''])), off: Object.entries(s.dd || {}).filter(([, v]) => Array.isArray(v) && !v.includes(cfg.net.id)).map(([k]) => k) }); } // отметки работы диалогов — свежие, для сообщений виджета (запрос 50, решение 4, м1)
     if (pth === '/widgets') return R(200, {widgets: (s.data && s.data.widgets) || [], dialogs: srvDl(s).map(D => ({id: D.id, ck: D.ck || null}))}); // раздел виджетов копии — открытой странице телефона (м16)
     if (pth === '/wrec') { const w = String(b.id || ''), rec = {}; WQF.forEach(k => { if (b.rec && k in b.rec) rec[k] = b.rec[k]; }); if (!/^w[0-9a-z]{1,40}$/.test(w)) return R(400, {error: 'неверный id виджета'});
       s.tq = (s.tq || []).concat([{q: wqId(), n: wqN(s), w, h0: String(b.h0 || ''), rec, at: Date.now()}]); s.data = wqApply(s, s.data); await srvKeep(s); srvShare(s); return R(200, {ok: true}); } // правка виджета на странице — запись вкладке (м9, м14)
@@ -3928,15 +4030,319 @@ async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent
     if (pth === '/tables') return R(200, {tables: (s.data && s.data.tables) || {}, tdel: (s.data && s.data.tdel) || {}, v: +((s.data && s.data.v) || 0)}); // таблицы копии — странице движка для слияния по строкам (запрос 50, решение 5)
     if (pth === '/wait') { s.wait = String(b.text || '').slice(0, 300); s.asks = b.asks && typeof b.asks === 'object' ? b.asks : {}; return R(200, {ok: true}); }
     if (pth === '/parked') { s.parked = true; return R(200, {ok: true}); }
-    if (pth === '/done') { const rv = (s.cmd || []).some(c => c.c === 'revive'); s.cmd = (s.cmd || []).filter(c => c.c !== 'revive'); s.done = !rv; s.wait = ''; /* пока закрывалась, сюда перевели ещё работу — подхват откроет снова */ await srvKeep(s); setTimeout(() => srvClose(s.id), 500); return R(200, {ok: true}); }
+    if (pth === '/done') { const rv = (VA.on && VA.s === s) || (s.cmd || []).some(c => c.c === 'revive'); s.cmd = (s.cmd || []).filter(c => c.c !== 'revive'); s.done = !rv; s.wait = ''; /* пока закрывалась, сюда перевели ещё работу — подхват откроет снова */ await srvKeep(s); setTimeout(() => srvClose(s.id), 500); return R(200, {ok: true}); }
     if (pth === '/via') { const a = String(b.path || ''); // другое устройство сети — от имени сайта, который вошёл в сеть (решение 26г)
       if (a !== '/hello' && !srvActs(a)) return R(404, {error: 'нет такого действия'}); if (!s.net || !netOn()) return R(403, {error: 'сайт этой работы не вошёл в сеть устройств'});
       return pageVia({to: String(b.to || ''), path: a, body: b.body}, s.o, netTok(s.o)); }
     if (pth.startsWith('/act/')) { const a = '/' + pth.slice(5); if (a === '/hello') return R(200, {app: 'agents-helper', version: VERSION, paired: true});
       if (!srvActs(a)) return R(404, {error: 'нет такого действия'});
-      return R(200, await H[a](b, s.o || 'srv')); }
+      const {_va, ...a1} = b || {}; return R(200, await (_va ? VACTX.run(String(_va), () => H[a](a1, s.o || 'srv')) : H[a](b, s.o || 'srv'))); }
+    if (pth === '/va' || pth.startsWith('/va/')) return R(200, await vaSelf(s, pth, b || {}));
   } catch (e) { return R(500, {error: String((e && e.message) || e)}); }
   return R(404, {error: 'нет такого действия'}); }
+
+// ---------- голосовой помощник телефона (запрос 67): окно, микрофон, камеры, датчики, голос — DMM Helper (Va.java и другие), ход Ассистента — движок этого сохранения (Voice).
+// Здесь — связь между ними: строки JSON по соединению со службой (команда va), команды движку (/srv/self/cmd), условия по датчикам, разрешение опасного на заблокированном телефоне, модели речи.
+// Фрагмент до «конец» — без сети и файлов: выражения условий и деление ответа на фразы
+const VA = {L: null, ph: {}, on: false, locked: false, t0: 0, s: null, q: [], call: '', st: null, sent: new Map(), sens: null, ev: null, waits: new Map(), turn: '', ask: null, say: null, frame: null, eyes: null, touch: {}, idle: 0, stock: [], stockN: 0, late: null, fillAt: 0, vis: false, mine: 0, paid: new Set(), jl: [], wake: [], err: '', set: null, to: ''};
+// выражение условия (решение 16а): свой разбор, кода не выполняет. → {fn(имя → значение), names, ev — есть ли событие}
+function vaExpr(src) { const T = [], names = new Set(), RX = /\s*(?:(\d+(?:\.\d+)?)|"([^"]*)"|«([^»]*)»|'([^']*)'|([\p{L}_][\p{L}\p{N}_-]*(?:\.[\p{L}\p{N}_]+)*)|(!=|>=|<=|<>|[-+*\/=<>(),]))/yu; src = String(src || '').trim(); if (src.length > 1000) throw new Error('выражение длиннее 1000 знаков');
+  while (RX.lastIndex < src.length) { const at = RX.lastIndex, m = RX.exec(src); if (!m) throw new Error('не разобрано: «' + src.slice(at, at + 20) + '»'); T.push(m[1] != null ? {v: +m[1]} : m[2] != null || m[3] != null || m[4] != null ? {v: m[2] ?? m[3] ?? m[4]} : m[5] != null ? {w: m[5]} : {o: m[6]}); if (RX.lastIndex === src.length) break; }
+  const KW = {и: 'and', and: 'and', или: 'or', or: 'or', не: 'not', not: 'not', содержит: 'has', contains: 'has'}, FN = {abs: Math.abs, max: Math.max, min: Math.min}; let i = 0, deep = 0;
+  const kw = () => T[i] && T[i].w ? KW[T[i].w.toLowerCase()] || '' : '', op = L => T[i] && L.includes(T[i].o) ? T[i++].o : '', num = v => typeof v === 'number' ? v : NaN, str = v => String(v).toLowerCase();
+  const need = o => { if (!op([o])) throw new Error('нужно «' + o + '»' + (T[i] ? ' перед «' + (T[i].w || T[i].o || T[i].v) + '»' : ' в конце')); };
+  const or = () => { if (++deep > 60) throw new Error('слишком много скобок'); let a = and(); while (kw() === 'or') { i++; const x = a, y = and(); a = g => !!x(g) || !!y(g); } deep--; return a; };
+  const and = () => { let a = not(); while (kw() === 'and') { i++; const x = a, y = not(); a = g => !!x(g) && !!y(g); } return a; };
+  const not = () => { if (kw() === 'not') { i++; const x = not(); return g => !x(g); } return cmp(); };
+  const cmp = () => { const x = add(), h = kw() === 'has' ? (i++, 'has') : op(['=', '!=', '<>', '>', '<', '>=', '<=']); if (!h) return x; const y = add();
+    return g => { const a = x(g), b = y(g); if (a == null || b == null) return false; if (h === 'has') return str(a).includes(str(b)); if (h === '=' || h === '!=' || h === '<>') { const e = typeof a === 'number' && typeof b === 'number' ? a === b : str(a) === str(b); return h === '=' ? e : !e; }
+      const p = num(a), q = num(b); return h === '>' ? p > q : h === '<' ? p < q : h === '>=' ? p >= q : p <= q; }; };
+  const add = () => { let a = mul(), o; while ((o = op(['+', '-']))) { const x = a, y = mul(), m = o === '+'; a = g => m ? num(x(g)) + num(y(g)) : num(x(g)) - num(y(g)); } return a; };
+  const mul = () => { let a = one(), o; while ((o = op(['*', '/']))) { const x = a, y = one(), m = o === '*'; a = g => m ? num(x(g)) * num(y(g)) : num(x(g)) / num(y(g)); } return a; };
+  const one = () => { if (op(['-'])) { const x = one(); return g => -num(x(g)); } if (op(['('])) { const x = or(); need(')'); return x; } const t = T[i]; if (!t) throw new Error('выражение не закончено'); i++;
+    if ('v' in t) return () => t.v; if (!t.w || KW[t.w.toLowerCase()]) throw new Error('лишнее: «' + (t.w || t.o) + '»');
+    if (FN[t.w.toLowerCase()] && op(['('])) { const A = [or()]; while (op([','])) A.push(or()); need(')'); return g => FN[t.w.toLowerCase()](...A.map(x => num(x(g)))); }
+    names.add(t.w); return g => g(t.w); };
+  if (!T.length) throw new Error('пустое выражение'); const f = or(); if (T[i]) throw new Error('лишнее: «' + (T[i].w || T[i].o || T[i].v) + '»'); return {fn: f, names: [...names], ev: [...names].some(n => /^event\./.test(n))}; }
+// значение имени: датчик.x|y|z|v (у датчика с другим числом значений — v1, v2…), наименьшее и наибольшее за секунду — xmin, xmax…; event.kind|text|who
+const vaAx = n => n === 1 ? ['v'] : n <= 3 ? ['x', 'y', 'z'].slice(0, n) : Array.from({length: n}, (_, i) => 'v' + (i + 1));
+function vaVal(sens, ev, name) { const i = name.lastIndexOf('.'), k = name.slice(0, i), s = name.slice(i + 1).toLowerCase(); if (k === 'event') return ev ? {kind: ev.k, text: ev.x, who: ev.who || ''}[s] : undefined;
+  const a = (sens || {})[k]; if (!Array.isArray(a)) return undefined; const n = a.length / 3, m = /^(.+?)(min|max)?$/.exec(s), p = vaAx(n).indexOf(m[1]); return p < 0 ? undefined : a[p + (m[2] === 'min' ? n : m[2] === 'max' ? 2 * n : 0)]; }
+function vaNames(sens, names) { for (const x of names) { if (/^event\.(kind|text|who)$/.test(x)) continue; if (vaVal(sens, null, x) === undefined) throw new Error('нет значения «' + x + '». Есть: ' + Object.entries(sens || {}).map(([k, a]) => vaAx(a.length / 3).map(y => k + '.' + y).join(', ')).concat(['event.kind', 'event.text', 'event.who']).join(', ')); } }
+// ответ нарастает — вслух уходят законченные фразы; S — {n: сколько отдано}, x — весь текст, end — больше не будет, marks — [{at, v}] виды глаз, voice — [{at, k, v}] отметки голоса и языка (запрос 69) → [{x — слова, eyes: [{at — место в x, v}], mute — вместо слов: молчать, пока играет вид, s — слова с отметками голоса, prev — отметка, действовавшая до них, lang — язык, если отмечен}]
+const vaMute = v => /(^|[^а-яё])молча([^а-яё]|$)/i.test(v);
+function vaCut(S, x, end, marks, voice) { const all = String(x || ''), t = all.slice(S.n), M = marks || [], V = voice || [], L = []; let p = 0; const R = /[.!?…]+["»)\]]*(?=\s)|\n/g; let m; while ((m = R.exec(t))) p = m.index + m[0].length; if (end) p = t.length; else if (!p && t.length > 220) { p = t.lastIndexOf(' ', 220); if (p < 40) p = 0; }
+  if (!p && !end) return L; const z = S.n + p, clean = y => y.replace(/[*_`#>|]+/g, '').replace(/\s+/g, ' '); let y = '', E = [], G = []; const add = q => { y = clean(y + q).trimStart(); }, due = k => k && (k.at < z || (end && k.at <= z));
+  const put = () => { const x = y.trimEnd(); if (x || E.length) { let s = '', p = 0; for (const g of G) { s += x.slice(p, g.at) + '<голос: ' + g.v + '>'; p = g.at; } L.push(Object.assign({x, s: s + x.slice(p), prev: S.pv || '', lang: S.l || ''}, E.length ? {eyes: E} : {})); } if (G.length) S.pv = G[G.length - 1].v; y = ''; E = []; G = []; };
+  let a = S.n; S.k = S.k || 0; S.j = S.j || 0; for (;;) { const e = M[S.k], v = V[S.j], k = due(v) && !(due(e) && e.at < v.at) ? v : due(e) ? e : null; if (!k) break; add(all.slice(a, k.at)); a = k.at;
+    if (k === v) { S.j++; if (v.k === 'язык') { if (y.trim()) put(); S.l = v.v; } else G.push({at: y.length, v: v.v}); }
+    else { S.k++; if (vaMute(k.v)) { put(); L.push({x: '', eyes: [{at: 0, v: k.v}], mute: true}); } else E.push({at: y.length, v: k.v}); } } add(all.slice(a, z)); put(); S.n = z; return L; }
+// ---------- конец фрагмента голосового помощника
+const VAB = 13, vaOn = () => DMMAPP && APKV >= VAB; // со сборки 13 DMM Helper
+const VACTX = new AsyncLocalStorage(); // ход с телефона, для которого движок просит действие (решение 17б)
+const vaTell = o => { if (VA.L && !VA.L.dead) VA.L.put(JSON.stringify(o)); };
+const vaPush = o => { VA.q.push(o); VA.wake.splice(0).forEach(f => f()); };
+const vaRdy = s => VA.s === s && VA.q.length && (!vaFar(s) || VA.q.some(o => VAFREE.includes(o.t)));
+const VAFREE = ['on', 'off', 'stop', 'put'], vaFar = s => { const T = srvTurn(s); return !!(T && T.by && T.by !== srvMe()); }; // ход ведёт другая страница или устройство — слова ждут его конца (решение 10б)
+const vaTake = s => { if (VA.s !== s || !VA.q.length) return []; const far = vaFar(s), L = far ? VA.q.filter(o => VAFREE.includes(o.t)) : VA.q; VA.q = far ? VA.q.filter(o => !VAFREE.includes(o.t)) : []; return L.map(o => o.t === 'put' ? {c: 'vaput', d: ''} : {c: 'va', d: '', o: VA.sens ? Object.assign({sens: VA.sens}, o) : o}); };
+const vaWait = ms => new Promise(r => { const t = setTimeout(r, ms); VA.wake.push(() => { clearTimeout(t); r(); }); });
+// сохранение — последнее, с которым работали через помощника; первый раз — копия на этом телефоне с самым поздним временем (решение 10г)
+const vaSave = () => { const L = [...SRV.values()].filter(s => s.data); return L.find(s => s.id === (cfg.va || {}).save) || L.sort((a, b) => vaAt(b) - vaAt(a))[0] || null; };
+const vaAt = s => Math.max(+s.at || 0, ...(((s.data || {}).chat || {}).msgs || []).map(m => +m.up || +m.at || 0), ...srvDl(s).map(D => +D.ce || 0));
+async function vaRun() { const s = VA.s; if (!VA.on || !s || SRV_P.has(s.id) || SRV_ST.has(s.id)) return; s.done = false; if (VA.up === s.id) { VA.q = VA.q.filter(o => o.t !== 'on'); VA.q.unshift(Object.assign({t: 'on'}, vaNow())); } // движок закрылся — новый знает, что помощник вызван
+  VA.up = s.id; if (!await srvStart(s).catch(() => false)) vaErr(engOk() ? 'движок DMM не запустился' : 'нет кода обработки DMM: откройте интерфейс'); else vaErr(''); }
+function vaErr(x, lang) { const k = x + (lang || ''); if (VA.err === k) return; VA.err = k; vaTell(Object.assign({t: 'err', x}, lang ? {lang} : {})); } // lang — код языка: название дописывает окно
+async function vaOpen(m) { VA.on = true; VA.t0 = +m.at || Date.now(); VA.call = ''; VA.st = null; VA.sent.clear(); VA.waits.clear(); VA.jl = []; VA.ev = null; VA.frame = null; VA.turn = ''; VA.paid.clear(); VA.touch = {}; VA.late = null; VA.vis = true; VA.fillAt = 0; VA.idle = VA.mine = Date.now(); if (!VA.stockN) { try { const o = JSON.parse(fsSync.readFileSync(VAST, 'utf8')); vaStock(o.list); VA.stockN = +o.n || VA.stock.length; } catch (e) {} } VA.stock.forEach(r => { r.was = true; }); VA.q = VA.q.filter(o => o.t === 'off'); VA.up = ''; vaErr('');
+  VA.to = ''; const s = vaSave(); if (!s) return vaErr('На этом телефоне нет сохранения: откройте интерфейс'); await vaGo(s); }
+async function vaGo(s) { if (VA.s !== s) VA.q = []; VA.s = s; if ((cfg.va || {}).save !== s.id) { cfg.va = Object.assign(cfg.va || {}, {save: s.id}); await saveCfg(); }
+  vaPush(Object.assign({t: 'on', fresh: true}, vaNow())); vcWarm(); await vaRun(); }
+// вызов сейчас — движку: правила глаз, голос, идущий разговор (с ним же — первое состояние движка, иначе телефон решит, что разговор закончен)
+const vaNow = () => ({eyes: VA.eyes, voice: vcInfo(), call: VA.call, callAt: VA.callAt});
+// перейти в другое сохранение посреди вызова: прежний движок заканчивает, разговор продолжается в новом
+async function vaMove() { const n = SRV.get(VA.to), o = VA.s; VA.to = ''; if (!n || !n.data || n === o) return; o.cmd = (o.cmd || []).concat([{c: 'va', d: '', o: {t: 'off'}}]);
+  VA.up = ''; VA.st = null; VA.sent.clear(); VA.waits.clear(); vaMic(); VA.jl = []; VA.turn = ''; VA.paid.clear(); VA.callAt = Date.now(); await vaGo(n); }
+function vaClose() { if (!VA.on) return; vaHush(); vcClose(); VA.on = false; VA.call = ''; VA.sens = null; VA.waits.clear(); vaLock({ok: false, why: 'голосовой помощник закрыт'}); vaPush({t: 'off'}); }
+// условия по датчикам и событиям (решение 16а)
+function vaCheck() { const ids = []; for (const [id, w] of VA.waits) { if (!w.e) continue; const ev = VA.ev && VA.ev.at >= w.at ? VA.ev : null; let r = false; try { r = w.e.fn(n => vaVal(VA.sens, ev, n)); } catch (e) {} if (r === true || (typeof r === 'number' && r)) ids.push(id); } if (ids.length) { ids.forEach(id => VA.waits.delete(id)); vaPush({t: 'fire', ids}); vaMic(); } }
+const vaMic = () => vaTell({t: 'mic', on: [...VA.waits.values()].some(w => w.mic)}); // вне разговора телефон слушает, только пока есть условие про то, что слышно
+// разрешение опасного на заблокированном телефоне: пароль — до следующей фразы владельца; разблокировали — дальше как на разблокированном (решение 17)
+async function vaUnlock(turn, what) { for (;;) { if (!VA.locked) return {ok: true, un: true}; if (VA.turn && VA.turn === turn) return {ok: true}; if (!VA.on) return {ok: false, why: 'голосовой помощник закрыт'};
+    if (VA.ask) { await VA.ask.p; continue; } let ok; const p = new Promise(r => { ok = r; }), T = setTimeout(() => vaLock({ok: false, why: '5 минут без ответа'}), 300000); VA.ask = {p, turn, done: r => { clearTimeout(T); VA.ask = null; ok(r); }};
+    vaTell({t: 'ask', what: String(what || ''), x: VA.ph.pass ? 'Скажите пароль или разблокируйте телефон' : 'Разблокируйте телефон'}); const r = await p; vaTell({t: 'asked'}); return r; } }
+function vaLock(r) { if (VA.ask) { if (r.ok && !r.un) VA.turn = VA.ask.turn; VA.ask.done(r); } }
+// ---- запас реакций глаз (решение 22а3–а5): условия написала нейросеть, здесь — проверка и показ, без нейросети
+const VAST = path.join(os.homedir(), '.agents-helper', 'va-eyes.json');
+const vaNum = (ev, n) => n.startsWith('touch.') ? VA.touch[n.slice(6)] ?? 0 : n === 'idle.s' ? (Date.now() - VA.idle) / 1000 : vaVal(VA.sens, ev, n);
+const vaTrue = r => { try { const v = r.e.fn(n => vaNum(VA.ev, n)); return v === true || (typeof v === 'number' && !!v); } catch (e) { return false; } };
+const vaSaid = o => Object.entries(o).filter(([, v]) => v).map(([k, v]) => 'touch.' + k + ' = ' + (+v.toPrecision(3))).join(', ');
+// новый запас вместо прежнего; fresh — от нейросети: имена сверяются с тем, что есть. → условия, которые не разобраны
+function vaStock(list, fresh) { const bad = [], L = []; for (const r of (Array.isArray(list) ? list : []).slice(0, 60)) { const c = String((r || {}).if || ''), eyes = String((r || {}).eyes || '').replace(/^<глаза:|>$/g, '').trim(); if (!eyes) continue;
+    try { const e = vaExpr(c); if (fresh) vaNames(VA.sens, e.names.filter(n => n !== 'idle.s' && !n.startsWith('touch.'))); L.push({if: c, eyes, say: String(r.say || '').slice(0, 200), e}); } catch (e) { bad.push(c + ' — ' + e.message); } }
+  if (fresh && !L.length) return bad; VA.stock = L; VA.stockN = L.length; L.forEach(r => { r.was = vaTrue(r); });
+  if (fresh) { const l = VA.late; VA.late = null; if (l && Date.now() - l.at < 8000) { VA.touch = l.touch; vaReact(vaSaid(l.touch)); VA.touch = {}; vaReact(); } vaKeep(); } return bad; }
+const vaKeep = () => fs.writeFile(VAST, JSON.stringify({n: VA.stockN, list: VA.stock.map(r => ({if: r.if, eyes: r.eyes, say: r.say}))})).catch(() => {});
+// what — что сделали с телефоном: нейросеть помнит и то, на что реакции не нашлось
+function vaReact(what) { if (!VA.on) return; let hit = null; for (const r of VA.stock) { const y = vaTrue(r); if (y && !r.was && !hit) hit = r; r.was = y; }
+  if (hit) { VA.stock.splice(VA.stock.indexOf(hit), 1); VA.idle = Date.now(); const say = VA.call ? hit.say : ''; vaTell({t: 'react', v: hit.eyes, x: say}); vaPush({t: 'felt', at: Date.now(), x: (what || 'условие «' + hit.if + '»') + ' — ты показал: ' + hit.eyes + (say ? ' и сказал: «' + say + '»' : ''), say}); vaKeep(); }
+  else if (what) vaPush({t: 'felt', at: Date.now(), x: what}); vaFill(); }
+function vaFill() { if (!VA.on || !VA.eyes || !VA.vis || VA.stock.length * 2 >= Math.max(1, VA.stockN) || Date.now() - VA.fillAt < 20000 || Date.now() - VA.mine > 240000) return; VA.fillAt = Date.now(); vaPush({t: 'fill'}); }
+// файл сообщения: путь в рабочей папке → «pc@устройство:путь», как у инструментов
+const vaFile = f => { const r = path.relative(DIR, String(f || '')); if (!r || r.startsWith('..') || path.isAbsolute(r)) throw new Error('файл не в рабочей папке'); return 'pc@' + cfg.net.id + ':' + r.split(path.sep).join('/'); };
+const VAK = ['speech', 'sound', 'video', 'sens'], vaEvs = L => (Array.isArray(L) ? L : []).filter(e => e && VAK.includes(e.k)).slice(-300).map(e => Object.assign({at: +e.at || Date.now(), k: e.k, x: String(e.x || '').slice(0, 4000)}, e.who ? {who: e.who === 'me' ? 'me' : 'other'} : {}, e.t != null ? {t: +e.t || 0} : {}));
+const vaSens = o => { const r = {}; Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 80).forEach(([k, a]) => { if (Array.isArray(a) && a.length && a.length % 3 === 0 && a.length <= 48) r[String(k).slice(0, 60)] = a.map(Number); }); return r; };
+// строки телефона
+async function vaIn(m) {
+  if (m.t === 'hi') { VA.ph = m; VA.locked = !!m.locked; if (m.role && !(cfg.va || {}).on) { cfg.va = Object.assign(cfg.va || {}, {on: true}); await saveCfg(); } vaCfg(); return; }
+  if (m.t === 'set') return vaDone(m);
+  if (m.t === 'vis') { VA.vis = !!m.v; return vaFill(); } // экран включён и окно видно
+  if (m.t === 'touch') { if (!VA.on) return; VA.touch = Object.fromEntries(Object.entries(m.v || {}).slice(0, 20).map(([k, v]) => [String(k).slice(0, 30), +v || 0])); VA.mine = Date.now(); if (!VA.stock.length) VA.late = {touch: VA.touch, at: Date.now()}; vaReact(vaSaid(VA.touch)); VA.touch = {}; VA.idle = Date.now(); vaReact(); return; } // прикосновения — числами (решение 22е)
+  if (m.t === 'eyes') { VA.eyes = {rules: String(m.rules || '').slice(0, 8000), touch: String(m.touch || '').slice(0, 2000)}; if (VA.on) vaPush({t: 'eyes', eyes: VA.eyes}); return; } // правила, по которым нейросеть сочиняет глаза, — у окна (решение 22)
+  if (m.t === 'open') { VA.locked = !!m.locked; return vaOpen(m); }
+  if (m.t === 'close') return vaClose();
+  if (m.t === 'lock') { VA.locked = !!m.v; if (!VA.locked) vaLock({ok: true, un: true}); VA.turn = ''; VA.paid.clear(); VA.sent.clear(); vaShow(); return; }
+  if (m.t === 'pass') return vaLock(m.ok ? {ok: true} : {ok: false, why: String(m.why || 'пароль не подошёл')});
+  if (!VA.on) return;
+  if (m.t === 'talk') { VA.call = String(m.id || rid()); VA.callAt = +m.at || Date.now(); return vaPush({t: 'talk', id: VA.call, at: VA.callAt}); }
+  if (m.t === 'end') { VA.call = ''; VA.frame = null; return vaPush({t: 'end', at: +m.at || Date.now()}); }
+  if (m.t === 'stop') { VA.call = ''; VA.waits.clear(); vaMic(); vaLock({ok: false, why: 'остановлено'}); return vaPush({t: 'stop'}); }
+  if (m.t === 'quiet') return vaPush({t: 'quiet'});
+  if (m.t === 'hush') return vaHush(); // окно замолчало — готовить дальше незачем
+  if (m.t === 'voice') return vaVoice({k: String(m.k || ''), s: String(m.x || '').slice(0, 1000), lang: vaLang()}); // слова не из ответа: просьба о пароле, реакция
+  if (m.t === 'sens') { VA.sens = vaSens(m.v); const J = (Array.isArray(m.jolt) ? m.jolt : []).filter(k => VA.sens[k]); if (J.length) { const e = {at: +m.at || Date.now(), k: 'sens', x: J.map(k => k + ' ' + VA.sens[k].map(v => +v.toPrecision(3)).join(' ')).join('; ')}; VA.ev = e; if (VA.call || [...VA.waits.values()].some(w => !w.e)) vaPush({t: 'ev', evs: [e]}); else VA.jl = VA.jl.concat([e]).slice(-20); } vaReact(); return vaCheck(); }
+  if (m.t === 'frame') { const b = String(m.b || ''); if (!b) return; VA.frame = {b, at: +m.at || Date.now()}; if (VA.call) { VA.q = VA.q.filter(o => o.t !== 'frame'); vaPush({t: 'frame', imgs: [b], at: VA.frame.at}); } return; }
+  if (m.t === 'ev') { const E = vaEvs(m.evs); if (!E.length) return; if (E.some(e => e.k === 'speech' && e.who === 'me')) VA.turn = m.pass ? 'new' : '';
+    vaPush(Object.assign({t: 'ev', evs: E}, m.cut != null ? {cut: String(m.cut)} : {}, VA.call && VA.frame && Date.now() - VA.frame.at < 5000 ? {imgs: [VA.frame.b]} : {})); if (E.some(e => e.k === 'speech')) VA.idle = Date.now(); if (E.some(e => e.who === 'me')) VA.mine = Date.now(); for (const e of E) { VA.ev = e; vaReact(); vaCheck(); } return; }
+  if (m.t === 'msg') { const x = m.m || {}, d = {id: String(x.id || rid()), at: +x.at || Date.now(), text: String(x.text || '').slice(0, 100000)}; if (['voice', 'video', 'photo', 'shot', 'file'].includes(x.kind)) d.kind = x.kind; if (x.file) d.file = vaFile(x.file); if (x.dur) d.dur = +x.dur; const ev = vaEvs((x.ev || []).concat(VA.jl)).sort((a, b) => a.at - b.at); VA.jl = []; if (ev.length) d.ev = ev;
+    VA.turn = m.pass ? 'new' : ''; VA.idle = VA.mine = Date.now(); return vaPush({t: 'msg', m: d, frames: (Array.isArray(m.frames) ? m.frames : []).filter(f => f && f.b).slice(-20)}); }
+}
+// состояние и переписка — окну: только изменённые сообщения; на заблокированном — только этого вызова (решение 17г)
+function vaShow() { const b = VA.st; if (!b) return; const L = (b.msgs || []).filter(m => !VA.locked || +m.at >= VA.t0), ch = L.filter(m => { const j = JSON.stringify(m); if (VA.sent.get(m.id) === j) return false; VA.sent.set(m.id, j); return true; });
+  vaTell({t: 'st', now: b.now || '', act: b.act || '', busy: !!b.busy, wait: !!b.wait, call: b.call || '', ids: L.map(m => m.id), msgs: ch}); }
+// движок → сюда
+async function vaSelf(s, pth, b) { if (VA.s !== s) return {ok: false};
+  if (pth === '/va' && b.t === 'st') { VA.st = b; if (VA.call !== b.call && !VA.q.some(o => o.t === 'talk' || o.t === 'end')) VA.call = b.call || ''; const W = new Set((b.waits || []).map(w => w.id)); let ch = false; for (const id of VA.waits.keys()) if (!W.has(id) && Date.now() - VA.waits.get(id).at > 3000) { VA.waits.delete(id); ch = true; } if (ch) vaMic(); vaShow(); if (VA.to && !b.busy) vaMove().catch(e => vaErr(e.message)); return {ok: true}; }
+  if (pth === '/va' && b.t === 'say') { if (!VA.say || VA.say.run !== b.run) VA.say = {run: b.run, n: 0, i: 0}; const at = (L, k) => (Array.isArray(L) ? L : []).filter(m => m && (m.v || k)).map(m => ({at: +m.at || 0, k: m.k, v: String(m.v || '')})), L = vaCut(VA.say, b.x, b.end, at(b.marks), at(b.voice, true)); if (!L.length && b.end) L.push({x: ''});
+    L.forEach((l, i) => { const k = b.run + ':' + VA.say.i++, o = {t: 'say', run: b.run, k, x: l.x, end: !!b.end && i === L.length - 1}; if (l.eyes) o.eyes = l.eyes; if (l.mute) o.mute = true; vaTell(o); if (l.x && !l.mute) vaVoice({k, s: l.s, prev: l.prev, lang: l.lang || vaLang()}); }); return {ok: true}; }
+  if (pth === '/va' && b.t === 'eyes') { vaTell({t: 'eyes', v: String(b.v || '')}); return {ok: true}; } // вид глаз от нейросети в ответе без озвучки
+  if (pth === '/va' && b.t === 'stock') return {ok: true, bad: vaStock(b.list, true)};
+  if (pth === '/va/wait') { if (!VA.on) throw new Error('голосовой помощник закрыт'); let e = null; if (b.expr) { e = vaExpr(b.expr); vaNames(VA.sens, e.names); } VA.waits.set(String(b.id), {e, at: Date.now(), mic: !e || e.ev}); vaMic(); return {ok: true}; }
+  if (pth === '/va/save') { if (!b.id) return {ok: true, items: [...SRV.values()].filter(x => x.data).map(x => ({id: x.id, name: x.name, now: x === s}))}; const n = SRV.get(String(b.id)); if (!n || !n.data) throw new Error('такого сохранения на телефоне нет'); VA.to = n === s ? '' : n.id; return {ok: true, name: n.name}; } // решение 10г
+  if (pth === '/va/unwait') { VA.waits.delete(String(b.id)); vaMic(); return {ok: true}; }
+  if (pth === '/va/unlock') { if (VA.turn === 'new') VA.turn = String(b.turn || ''); return vaUnlock(String(b.turn || ''), b.what); }
+  return {ok: false}; }
+// ---- модели речи, звуков и голоса — sherpa-onnx (запрос 67, решение 6): из релизов GitHub, SHA-256 закреплены; хранятся в личной папке DMM Helper
+const VAD = path.join(os.homedir(), '.agents-helper', 'va'), VAU = process.env.DMM_VA_URL || 'https://github.com/k2-fsa/sherpa-onnx/releases/download/', VAA = {arm64: 'arm64-v8a', arm: 'armeabi-v7a', x64: 'x86_64'}[process.arch] || 'arm64-v8a';
+const VAM = {
+  lib: {t: 'библиотека', u: 'v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2', mb: 53, h: 'f173fd0253aba5a2258816a72dc2789e34f9a7ac27d29994e347adb9bdfe7305', f: {['jniLibs/' + VAA + '/libonnxruntime.so']: 'libonnxruntime.so', ['jniLibs/' + VAA + '/libsherpa-onnx-jni.so']: 'libsherpa-onnx-jni.so'}},
+  vad: {t: 'границы речи', u: 'asr-models/silero_vad.int8.onnx', mb: 1, h: 'c36d490aff5ab924ca6c7aeec4d8f6bd3d22db6fa17611b9c5b17eae58ac3a20', f: 'model.onnx'},
+  ced: {t: 'звуки', u: 'audio-tagging-models/sherpa-onnx-ced-tiny-audio-tagging-2024-04-19.tar.bz2', mb: 28, h: '84baf315b57d61aa69480c4fee878dab54cbc7be3e877db334e65d8b087e23c3', f: {'model.int8.onnx': 'model.onnx', 'class_labels_indices.csv': 'labels.csv'}},
+  spk: {t: 'голос', u: 'speaker-recongition-models/wespeaker_en_voxceleb_CAM++.onnx', mb: 29, h: '00eddc01af58afef93d870df1138e41711619b4b7c1c505b48106ee003daa833', f: 'model.onnx'},
+  giga: {t: 'речь, русский', u: 'asr-models/sherpa-onnx-nemo-ctc-punct-giga-am-v3-russian-2025-12-16.tar.bz2', mb: 163, h: '20e41e160efa6f2460a7ef6554cdbbb9e8fffb2b92e6bc708e9406bd8b9256ea', f: {'model.int8.onnx': 'model.onnx', 'tokens.txt': 'tokens.txt'}},
+  zip: {t: 'речь, русский', u: 'asr-models/sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16.tar.bz2', mb: 24, h: '6ba68a01ff3c5445aaf2d61e9b97b026f1149dcc9049d11af3f44f55176341d8', f: {'encoder.int8.onnx': 'encoder.onnx', 'decoder.onnx': 'decoder.onnx', 'joiner.int8.onnx': 'joiner.onnx', 'tokens.txt': 'tokens.txt'}},
+  whisper: {t: 'речь', u: 'asr-models/sherpa-onnx-whisper-base.tar.bz2', mb: 208, h: '911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de', f: {'base-encoder.int8.onnx': 'encoder.onnx', 'base-decoder.int8.onnx': 'decoder.onnx', 'base-tokens.txt': 'tokens.txt'}}};
+// речь в текст — по языку и памяти телефона
+const vaStt = () => !/^ru/i.test(VA.ph.lang || 'ru') ? 'whisper' : A32 || (+VA.ph.mem || 8) < 4 ? 'zip' : 'giga';
+const vaNeed = () => ['lib', 'vad', 'ced', 'spk', vaStt()], vaHas = k => { try { return fsSync.readFileSync(path.join(VAD, k, '.ok'), 'utf8') === VAM[k].h; } catch (e) { return false; } };
+const VAG = {p: null, k: '', done: 0, err: ''};
+const VAPY = `import sys,tarfile,json,os
+a,d,m=sys.argv[1],sys.argv[2],json.loads(sys.argv[3]);k=0
+with tarfile.open(a,'r|bz2') as t:
+  for x in t:
+    n=x.name[2:] if x.name.startswith('./') else x.name
+    w=next((m[y] for y in m if n==y or n.endswith('/'+y)),None)
+    if w and x.isfile():
+      with open(os.path.join(d,w),'wb') as o:
+        s=t.extractfile(x)
+        while True:
+          b=s.read(1<<20)
+          if not b: break
+          o.write(b)
+      k+=1
+      if k==len(m): break
+sys.exit(0 if k==len(m) else 3)`;
+async function vaDl(k) { const M = VAM[k], d = path.join(VAD, k), n = path.join(VAD, k + '.new'), a = path.join(VAD, k + '.dl'); VAG.k = k; VAG.done = 0;
+  await fs.rm(n, {recursive: true, force: true}); await fs.mkdir(n, {recursive: true, mode: 0o700}); const r = await fetch(VAU + M.u); if (!r.ok || !r.body) throw new Error(M.t + ': сервер ответил ' + r.status);
+  const h = crypto.createHash('sha256'), fh = await fs.open(typeof M.f === 'string' ? path.join(n, M.f) : a, 'w', 0o600); try { for await (const c of r.body) { h.update(c); await fh.write(c); VAG.done += c.length; } } finally { await fh.close(); }
+  if (h.digest('hex') !== M.h) { await fs.rm(a, {force: true}); throw new Error(M.t + ': файл не сошёлся с SHA-256'); }
+  if (typeof M.f !== 'string') { const e = await new Promise(ok => execFile('python3', ['-I', '-c', VAPY, a, n, JSON.stringify(M.f)], {timeout: 900000}, (x, o, s) => ok(x ? String(s || x.message).trim().slice(-300) || 'код ' + x.code : ''))); await fs.rm(a, {force: true}); if (e) throw new Error(M.t + ': не распаковано: ' + e); }
+  await fs.writeFile(path.join(n, '.ok'), M.h); await fs.rm(d, {recursive: true, force: true}); await fs.rename(n, d); }
+function vaGet() { if (VAG.p) return VAG.p; VAG.err = ''; return VAG.p = (async () => { for (const k of vaNeed()) if (!vaHas(k)) await vaDl(k); })()
+    .catch(e => { VAG.err = String((e && e.message) || e); }).finally(() => { VAG.p = null; VAG.k = ''; vaCfg(); }); }
+// ---- модели речи (запрос 69): пакет — папка voices/<id>: voice.json, модель и переходник — программа, с которой помощник говорит строками JSON. Ей: {id, text — фраза с отметками <голос: …>, voice, lang,
+// prev — отметка, действовавшая перед фразой} и {stop: id}; от неё: {ready: true}, {id, pcm — звук 16 бит моно, at: [{i — место слова в тексте без отметок, t — секунды от начала куска}]}, {id, end: true} или {id, err}.
+// Готовые (VCR) и чужие пакеты — одним путём; готовый — архив рядом с помощником или из Helpers, модель скачивается по «files» пакета
+const VCD = path.join(os.homedir(), '.agents-helper', 'voices'), VCR = {
+  gigaedge: {h: 'bb858030783e8c1f12f8a9d66bacfe7c36c0c8cf5e6d22b89251cbeb3bf9e2f7', name: 'GigaEdge', langs: ['ru'], mb: 267, auto: {lang: 'ru', v: '7'}}}; // auto — на телефоне с этим языком ставится сам, с этим голосом (решение 7а)
+const vcAll = () => cfg.voices = cfg.voices || {}, vcL = x => String(x || '').toLowerCase().split(/[-_]/)[0], vaLang = () => vcL(VA.ph.lang) || 'ru';
+const vcSay = () => { const c = cfg.va = cfg.va || {}; return c.say = c.say || {def: null, by: {}}; };
+const vcFor = lang => { const S = vcSay(), l = vcL(lang), ok = w => w && vcAll()[w.m] && vcAll()[w.m].langs.some(x => vcL(x) === l) ? w : null; return ok(S.by[l]) || ok(S.def); }; // есть строка языка — её голос, нет — «По умолчанию» (решение 5)
+const VCG = {p: null, id: '', name: '', st: '', done: 0, mb: 0, err: '', ok: null}; // что добавляется: st — files, check, slow (ждёт «Да/Нет»); ok — ответ
+const vcWhy = lang => VCG.p && VCG.st !== 'slow' ? {x: 'Скачиваю модель речи: ' + VCG.done + ' из ' + VCG.mb + ' МБ'} : !Object.keys(vcAll()).length ? {x: 'Нет модели речи'} : {x: 'Нет модели для языка: ', lang: vcL(lang)};
+// описание голосов — нейросети (решения 4, 6): пакеты, которые сейчас выбраны
+function vcInfo() { const S = vcSay(), use = new Map(), add = (w, l) => { if (w && vcAll()[w.m]) l.forEach(x => use.set(x, w.m)); }; if (S.def && vcAll()[S.def.m]) add(S.def, vcAll()[S.def.m].langs.map(vcL)); for (const [l, w] of Object.entries(S.by)) if (vcFor(l) === w) add(w, [l]);
+  if (!use.size) return null; return {lang: vaLang(), langs: [...use.keys()], can: [...new Set(use.values())].map(m => ({langs: [...use].filter(x => x[1] === m).map(x => x[0]), x: vcAll()[m].can}))}; }
+// voice.json → описание; ошибка — словами
+async function vcMeta(d) { let j; try { j = JSON.parse(await fs.readFile(path.join(d, 'voice.json'), 'utf8')); } catch (e) { throw new Error(e.code === 'ENOENT' ? 'это не пакет модели речи: нет voice.json' : 'voice.json не разобран: ' + e.message); }
+  const bad = x => { throw new Error('voice.json: ' + x); }, s = (x, n) => String(x == null ? '' : x).trim().slice(0, n), arr = x => Array.isArray(x) ? x : [], inD = p => { const x = String(p || ''); if (!x || /[\\\0]/.test(x) || path.isAbsolute(x) || x.split('/').includes('..')) bad('путь «' + x + '» — не внутри пакета'); return x; };
+  if (!(+j.v >= 1)) bad('нет версии формата v'); if (+j.v > 1) throw new Error('Обновите DMM Helper: формат пакета новее'); if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(j.id || '')) bad('id — до 40 знаков: латинские буквы, цифры, «-», «_»');
+  const M = {id: j.id, name: s(j.name, 80) || j.id, license: s(j.license, 500), langs: arr(j.langs).map(x => s(x, 20)).filter(x => /^[a-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/i.test(x)), voices: arr(j.voices).map(x => ({id: s((x || {}).id, 80), name: s((x || {}).name, 80) || s((x || {}).id, 80)})).filter(x => x.id), can: s(j.can, 4000), main: inD(j.main), rate: +j.rate,
+    test: arr(j.test).map(x => typeof x === 'string' ? {x} : {x: s((x || {}).x, 1000), lang: s((x || {}).lang, 20)}).filter(x => x.x).slice(0, 20), files: arr(j.files).map(f => ({p: inD((f || {}).p), u: new URL(f.u || encodeURI(f.p), j.url || undefined).href, h: String(f.h || '').toLowerCase(), n: +f.n || 0}))};
+  if (!M.langs.length) bad('нет языков langs'); if (!M.voices.length) bad('нет голосов voices'); if (!(M.rate >= 8000 && M.rate <= 48000)) bad('rate — частота звука, 8000–48000'); if (!M.test.length) bad('нет пробных фраз test');
+  for (const f of M.files) if (!/^https:/.test(f.u) && !process.env.DMM_VOICES || !/^[0-9a-f]{64}$/.test(f.h) || !(f.n > 0)) bad('files: у «' + f.p + '» нужны адрес https, SHA-256 (h) и размер (n)');
+  return M; }
+// файлы пакета с суммами: по ним видно, что пакет с проверки не менялся (решение 3а); без изменений размера и времени файл заново не читается
+async function vcList(d, was) { const L = [], old = new Map((was || []).map(f => [f.p, f])), walk = async r => { for (const e of (await fs.readdir(path.join(d, r), {withFileTypes: true})).sort((a, b) => a.name < b.name ? -1 : 1)) { const p = r ? r + '/' + e.name : e.name, f = path.join(d, p); if (e.isDirectory()) { await walk(p); continue; } if (!e.isFile()) throw new Error('в пакете ссылка: ' + p);
+      const s = await fs.stat(f), o = old.get(p); if (o && o.n === s.size && o.t === s.mtimeMs) { L.push(o); continue; } const h = crypto.createHash('sha256'); for await (const c of fsSync.createReadStream(f)) h.update(c); L.push({p, n: s.size, t: s.mtimeMs, h: h.digest('hex')}); } }; await walk(''); return L; }
+const vcSum = L => sha256(Buffer.from(L.map(f => f.p + ' ' + f.h).join('\n')));
+// ONNX Runtime переходнику на JavaScript (решение 3в): DMM_ORT — модуль с InferenceSession и Tensor. Телефон — библиотека, скачанная для слуха, через libdmmort.so сборки; компьютер — onnxruntime-node
+const VCO = `'use strict';
+const m = {exports: {}}; process.dlopen(m, process.env.DMM_ORT_NODE); const N = m.exports; N.open(process.env.DMM_ORT_LIB);
+class Tensor { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims || [data.length]; } }
+module.exports = {Tensor, InferenceSession: {create: async (p, o) => { const h = N.load(p, (o || {}).intraOpNumThreads || 2), [i, out] = N.names(h); return {inputNames: i, outputNames: out, run: async f => { const L = await N.run(h, i.filter(n => f[n]).map(n => ({n, t: f[n].type, d: f[n].data, s: f[n].dims})), out); return Object.fromEntries(out.map((n, k) => [n, new Tensor(L[k].t, L[k].d, L[k].s)])); }}; }}};
+`;
+const ORT_V = '1.24.3', ORT_I = {'onnxruntime-node': 'JH7+czbc8ALA819vlTgcV+Q214/+VjGeBHDjX81+ZCD0PCVCIFGFNtT0V4sXG/1JXypKPgScQcB3ij/hk3YnTg==', 'onnxruntime-common': 'GeuPZO6U/LBJXvwdaqHbuUmoXiEdeCjWi/EG7Y1HNnDwJYuk6WUbNXpF6luSUY8yASul3cmUlLGrCCL1ZgVXqA=='};
+async function vcOrt() { if (process.env.DMM_ORT) return {env: {DMM_ORT: process.env.DMM_ORT}, ro: [path.dirname(path.dirname(process.env.DMM_ORT))]};
+  if (DMMAPP) { const nd = path.join(path.dirname(process.execPath), 'libdmmort.so'), d = path.join(VAD, 'lib'); if (!fsSync.existsSync(nd)) throw new Error('Обновите DMM Helper'); if (!vaHas('lib')) await vaDl('lib'); await fs.mkdir(VCD, {recursive: true, mode: 0o700}); const f = path.join(VCD, 'ort.js'); if (await fs.readFile(f, 'utf8').catch(() => '') !== VCO) await fs.writeFile(f, VCO);
+    return {env: {DMM_ORT: f, DMM_ORT_NODE: nd, DMM_ORT_LIB: path.join(d, 'libonnxruntime.so')}, ro: [f, d]}; }
+  const d = path.join(os.homedir(), '.agents-helper', 'ort-' + ORT_V), nm = path.join(d, 'node_modules'), ok = path.join(d, '.ok'); if (!fsSync.existsSync(ok)) { for (const [n, i] of Object.entries(ORT_I)) { const r = await fetch(NPMR + n + '/-/' + n + '-' + ORT_V + '.tgz', {signal: AbortSignal.timeout(1800000)}); if (!r.ok) throw new Error('npm: ' + r.status); const b = Buffer.from(await r.arrayBuffer());
+      if (crypto.createHash('sha512').update(b).digest('base64') !== i) throw new Error(n + ': sha512 не сошёлся'); const to = path.join(nm, n), t = path.join(d, n + '.tgz'); await fs.mkdir(to, {recursive: true}); await fs.writeFile(t, b); const e = await new Promise(k => execFile('tar', ['-xzf', t, '-C', to, '--strip-components=1'], {timeout: 600000}, k)); await fs.rm(t, {force: true}); if (e) throw new Error(n + ': не распаковано: ' + e.message); }
+    for (const p of await fs.readdir(path.join(nm, 'onnxruntime-node', 'bin', 'napi-v6'))) if (p !== process.platform) await fs.rm(path.join(nm, 'onnxruntime-node', 'bin', 'napi-v6', p), {recursive: true, force: true}); await fs.writeFile(ok, ''); }
+  return {env: {DMM_ORT: path.join(nm, 'onnxruntime-node')}, ro: [nm]}; }
+// переходник: процесс в песочнице без сети — видит свою папку и ONNX Runtime; raw — песочницы на устройстве нет: готовый пакет DMM или чужой, добавленный паролем сети (решение 3б)
+async function vcProc(d, M, raw) { const f = path.join(d, M.main), ext = path.extname(f).toLowerCase(), r = RUN[ext] || [f], O = ['.js', '.mjs', '.cjs'].includes(ext) ? await vcOrt() : {env: {}, ro: []}, argv = r.concat(RUN[ext] ? [f] : []);
+  if (!RUN[ext] && !WIN) await fs.chmod(f, 0o755).catch(() => {}); await fs.mkdir(SBXT, {recursive: true, mode: 0o700}); const how = {cwd: d, windowsHide: true, detached: !WIN}, nd = path.dirname(path.dirname(process.execPath));
+  const sb = await sbxWrap(argv, {cwd: d, env: O.env, drvId: 'voice', drv: [d].concat(O.ro, DMMAPP ? [] : [nd], ['/proc/cpuinfo', '/proc/meminfo', '/proc/stat', '/sys/devices/system/cpu'])}); if (!sb && !raw) throw new Error('песочницы нет');
+  const p = sb ? spawn(sb.cmd, sb.args, Object.assign({env: sb.env}, how)) : spawn(argv[0], argv.slice(1), Object.assign({env: sbxEnv(O.env)}, how)), P = {dead: '', jobs: new Map(), t0: Date.now()}; let part = [], err = '', up, no;
+  P.ready = new Promise((a, b) => { up = a; no = b; }); P.ready.catch(() => {});
+  P.kill = () => { try { if (WIN) execFile('taskkill', ['/pid', String(p.pid), '/t', '/f'], () => {}); else process.kill(-p.pid, 'SIGKILL'); } catch (e) { try { p.kill(); } catch (x) {} } };
+  const end = why => { if (P.dead) return; P.dead = why || 'остановлена'; clearTimeout(T); no(new Error(P.dead)); const L = [...P.jobs.values()]; P.jobs.clear(); L.forEach(q => { clearTimeout(q.t); q.on({err: P.dead}); }); }, T = setTimeout(() => { end('не загрузилась за 3 минуты'); P.kill(); }, 180000); T.unref();
+  const watch = q => { clearTimeout(q.t); q.t = setTimeout(() => { end('молчит минуту'); P.kill(); }, 60000); q.t.unref(); }; // начало фразы и каждый кусок звука — не дольше минуты
+  const line = l => { let o; try { o = JSON.parse(l); } catch (e) { return; } if (!o || typeof o !== 'object') return; if (o.ready) { clearTimeout(T); return up(); } if (o.id == null) { if (o.err) { end(String(o.err)); P.kill(); } return; } const q = P.jobs.get(String(o.id)); if (!q) return;
+    if (o.pcm) { watch(q); q.on({pcm: String(o.pcm), at: (Array.isArray(o.at) ? o.at : []).filter(a => a && a.i >= 0 && a.t >= 0).map(a => ({i: +a.i, t: +a.t}))}); } if (o.err || o.end) { clearTimeout(q.t); P.jobs.delete(String(o.id)); const n = P.jobs.values().next().value; if (n) watch(n); q.on(o.err ? {err: String(o.err).slice(0, 500)} : {end: true}); } };
+  p.stdout.on('data', c => { for (let i; (i = c.indexOf(10)) >= 0; c = c.subarray(i + 1)) { part.push(c.subarray(0, i)); const l = Buffer.concat(part).toString(); part = []; line(l); } if (c.length) part.push(c); }); p.stderr.on('data', c => { err = (err + c).slice(-4000); }); p.stdin.on('error', () => {});
+  p.on('error', e => end(e.code === 'ENOENT' ? 'нет программы «' + argv[0] + '»' : e.message)); p.on('close', c => end(P.end ? 'остановлена' : ((/^\w*(?:Error|Exception)\b.*$/m.exec(err) || [])[0] || tail(err) || 'вышла, код ' + c).slice(0, 300)));
+  P.say = (q, on) => { if (P.dead) return on({err: P.dead}); const j = {on}; P.jobs.set(q.id, j); if (P.jobs.size === 1) watch(j); p.stdin.write(JSON.stringify(q) + '\n'); };
+  P.stop = id => { const q = P.jobs.get(id); if (!q) return; clearTimeout(q.t); P.jobs.delete(id); p.stdin.write(JSON.stringify({stop: id}) + '\n'); };
+  P.close = () => { P.end = true; P.kill(); }; return P; }
+const VCP = new Map(); // работающие модели: id → обещание процесса
+async function vcOpen(id) { const was = VCP.get(id); if (was) { const P = await was.catch(() => null); if (P && !P.dead) return P; if (VCP.get(id) === was) VCP.delete(id); else return vcOpen(id); }
+  const M = vcAll()[id]; if (!M) throw new Error('модели нет'); const p = (async () => { const d = path.join(VCD, id), f = d + '.json', L = await vcList(d, JSON.parse(await fs.readFile(f, 'utf8').catch(() => '[]'))); if (vcSum(L) !== M.h) throw new Error('файлы модели речи изменились: добавьте модель заново'); await fs.writeFile(f, JSON.stringify(L));
+    const P = await vcProc(d, M, M.raw); try { await P.ready; } catch (e) { P.kill(); throw e; } return P; })(); VCP.set(id, p); p.catch(() => { if (VCP.get(id) === p) VCP.delete(id); }); return p; }
+function vcClose(id) { for (const [k, p] of VCP) if (!id || k === id) { VCP.delete(k); p.then(P => P.close(), () => {}); } }
+// одна фраза: on(кусок) → ошибка или ''
+const vcOne = (P, q, on) => new Promise(ok => P.say(q, e => { if (e.pcm) on(e); else ok(e.err || ''); }));
+// пробные фразы: говорит ли и насколько быстро → {speed — секунд работы на секунду звука, first — до первого звука, мс, L: [{x, lang, pcm}]}
+async function vcTest(d, M, raw, o) { const P = await vcProc(d, M, raw); try { const a = Date.now(); await P.ready; const load = Date.now() - a, L = []; let work = 0, len = 0, first = 0; for (const t of (o && o.test) || M.test) { const ch = [], t0 = Date.now(); let f = 0; const lang = t.lang || M.langs[0], e = await vcOne(P, {id: rid(), text: t.x, voice: (o && o.voice) || M.voices[0].id, lang, prev: ''}, x => { f = f || Date.now() - t0; ch.push(Buffer.from(x.pcm, 'base64')); });
+      if (e) throw new Error('«' + t.x.slice(0, 60) + '»: ' + e); const pcm = Buffer.concat(ch), n = pcm.length >> 1; let s = 0; for (let i = 0; i < n; i++) s += (pcm.readInt16LE(i * 2) / 32768) ** 2; if (n < M.rate * .2 || Math.sqrt(s / n) < .003) throw new Error('«' + t.x.slice(0, 60) + '»: звука нет'); work += Date.now() - t0; len += n / M.rate; first = Math.max(first, f); L.push({x: t.x, lang, pcm}); }
+    return {speed: +(work / 1000 / len).toFixed(2), first, load, L}; } finally { P.close(); } }
+const vcWav = (pcm, rate) => { const h = Buffer.alloc(44); h.write('RIFF'); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40); return Buffer.concat([h, pcm]); };
+// распакованный пакет d: описание, файлы модели, проверка (решение 5) → {M, C}; G — ход для окна
+async function vcMake(d, raw, G) { const M = await vcMeta(d); G.name = M.name; G.mb = Math.round(M.files.reduce((n, f) => n + f.n, 0) / 1048576); G.st = 'files'; let done = 0; const tick = n => { done += n; G.done = Math.round(done / 1048576); if (G === VCG && VA.on && /^Скачиваю модель речи/.test(VA.err)) vaErr(vcWhy().x); };
+  for (const f of M.files) { const to = path.join(d, f.p); await fs.mkdir(path.dirname(to), {recursive: true}); tick(await fs.stat(to).then(s => Math.min(s.size, f.n), () => 0)); await txDl(f.u, to, f.h, f.n, tick); } if (!fsSync.existsSync(path.join(d, M.main))) throw new Error('в пакете нет ' + M.main);
+  G.st = 'check'; return {M, C: await vcTest(d, M, raw)}; }
+// добавить: src — архив или распакованная папка; key — готовый пакет: недокачанное остаётся до следующего раза
+function vcAdd(src, o) { if (VCG.p) throw new Error('Подождите: добавляется «' + VCG.name + '»'); const d = path.join(VCD, '.new-' + (o.key || 'own')); Object.assign(VCG, {id: o.key || '', name: o.name || '', st: 'files', done: 0, mb: o.mb || 0, err: '', ok: null});
+  return VCG.p = (async () => { if (!o.key) await fs.rm(d, {recursive: true, force: true}); await fs.mkdir(d, {recursive: true, mode: 0o700}); const S = typeof src === 'function' ? await src() : src; if (!Buffer.isBuffer(S) && (await fs.stat(S)).isDirectory()) await fs.cp(S, d, {recursive: true}); else await unzip(S, d); let r = d; // пакет может лежать в папке внутри архива
+      if (!fsSync.existsSync(path.join(d, 'voice.json'))) { const L = (await fs.readdir(d, {withFileTypes: true})).filter(e => e.isDirectory() && e.name !== '__MACOSX'); if (L.length === 1) r = path.join(d, L[0].name); }
+      const {M, C} = await vcMake(r, o.raw, VCG); if (o.key && M.id !== o.key) throw new Error('пакет другой: ' + M.id); if (C.speed > 1 && !o.slow) { VCG.st = 'slow'; const y = await new Promise(k => { VCG.ok = k; }); VCG.ok = null; if (!y) throw new Error(''); }
+      const L = await vcList(r), to = path.join(VCD, M.id); vcClose(M.id); await fs.rm(to, {recursive: true, force: true}); await fs.rename(r, to); await fs.writeFile(to + '.json', JSON.stringify(L));
+      vcAll()[M.id] = {name: M.name, langs: M.langs, voices: M.voices, can: M.can, main: M.main, rate: M.rate, test: M.test, mb: Math.max(1, Math.round(L.reduce((n, f) => n + f.n, 0) / 1048576)), speed: C.speed, h: vcSum(L), raw: !!o.raw}; vcPick(M.id, o.v || M.voices[0].id); await saveCfg(); vcNews(); return M.id; })()
+    .catch(e => { VCG.err = e instanceof Error ? e.message : String(e); if (VCG.err) console.log('Модель речи' + (VCG.name ? ' «' + VCG.name + '»' : '') + ' не добавлена: ' + VCG.err); throw new Error(VCG.err || 'не добавлена'); }).finally(() => { VCG.p = null; VCG.st = ''; if (!o.key) fs.rm(d, {recursive: true, force: true}).catch(() => {}); if (!VCG.err && o.key) fs.rm(d, {recursive: true, force: true}).catch(() => {}); if (VA.on && /^Скачиваю модель речи/.test(VA.err)) vaErr(''); }); }
+// где новая модель нужна сразу: один язык — строкой этого языка, несколько — «По умолчанию»; выбранное не меняется
+function vcPick(id, v) { const S = vcSay(), L = [...new Set(vcAll()[id].langs.map(vcL))], w = {m: id, v}; if (L.length === 1) { if (!S.by[L[0]]) S.by[L[0]] = w; } else if (!S.def) S.def = w; }
+async function vcDel(id) { const S = vcSay(); vcClose(id); delete vcAll()[id]; for (const l of Object.keys(S.by)) if (S.by[l].m === id) delete S.by[l]; if (S.def && S.def.m === id) { const n = Object.entries(vcAll())[0]; S.def = n ? {m: n[0], v: n[1].voices[0].id} : null; }
+  await saveCfg(); await fs.rm(path.join(VCD, id), {recursive: true, force: true}); await fs.rm(path.join(VCD, id + '.json'), {force: true}); vcNews(); }
+// Ассистенту и агентам (решение 8): проверить пакет в рабочей папке и добавить проверенный; те же ли файлы — по сумме
+const VCK = new Map(); // проверенные: сумма файлов → секунд работы на секунду звука
+async function vcDir(b) { const d = within(b.path || ''); await inReal(d); if (!(await fs.stat(d).catch(() => null) || {isDirectory: () => false}).isDirectory()) throw new Error('path — папка пакета (в ней voice.json)'); return d; }
+H['/voice/check'] = async (b, o) => { permNeed('cmd'); const d = await vcDir(b), M = await vcMeta(d), raw = await sbxAsk(o, 'tool', 'Проверить модель речи «' + M.name + '»', 'Папка: ' + d + '\nГлавный файл: ' + M.main, 'voice|' + M.id) === 'raw', {C} = await vcMake(d, raw, {});
+  VCK.set(vcSum(await vcList(d)), C.speed); const to = path.join(DIR, 'voice-' + M.id + '-samples'), ear = vaOn() && !vaNeed().some(k => !vaHas(k)), L = []; await inReal(to); await fs.mkdir(to, {recursive: true}); // образцы — рядом с пакетом, в нём самом лишних файлов нет
+  for (const [i, x] of C.L.entries()) { const f = path.join(to, (i + 1) + '.wav'), r = {text: x.x, lang: x.lang, file: path.relative(DIR, f), sec: +(x.pcm.length / 2 / M.rate).toFixed(1)}; await fs.writeFile(f, vcWav(x.pcm, M.rate)); if (ear) try { r.heard = (await hwCall({op: 'hear', file: f})).text; } catch (e) { r.heard_error = String(e.message || e); } L.push(r); }
+  return {ok: true, id: M.id, name: M.name, langs: M.langs, voices: M.voices, load_ms: C.load, first_ms: C.first, work_per_second: C.speed, samples: L}; };
+H['/voice/add'] = async (b, o) => { permNeed('cmd'); if (!vaOn()) throw new Error('голосового помощника на этом устройстве нет'); const d = await vcDir(b), M = await vcMeta(d), L = await vcList(d), sp = VCK.get(vcSum(L)); if (sp == null) throw new Error('пакет не проверен или изменён после проверки: сначала pc_voice_check'); if (VCG.p) throw new Error('Подождите: добавляется «' + VCG.name + '»');
+  const raw = (await sbxInfo()).kind === 'none', pw = raw && !cfg.sbxOff; if (await ask(o, 'tool', 'Добавить модель речи «' + M.name + '»?', ['Языки: ' + M.langs.join(', '), 'Размер: ' + Math.max(1, Math.round(L.reduce((n, f) => n + f.n, 0) / 1048576)) + ' МБ', M.license && 'Лицензия: ' + M.license, sp > 1 && 'Медленнее речи: ответы будут с паузами.', raw && 'Песочницы на этом устройстве нет: программа модели видит все ваши файлы.' + (pw ? ' Введите пароль сети.' : '')].filter(Boolean).join('\n'), '', pw) === 'deny') throw new Error('добавление запрещено пользователем');
+  const id = await vcAdd(d, {raw, slow: true, name: M.name}); return {ok: true, id, voice: vcSay()}; };
+const vcNews = () => { if (VA.on) { vaPush({t: 'voice', voice: vcInfo()}); vcWarm(); } }, vcWarm = () => { const w = vcFor(vaLang()); if (w) vcOpen(w.m).catch(e => console.log('Модель речи не запустилась: ' + e.message)); };
+// готовый пакет: архив рядом с помощником или из Helpers по SHA-256
+const vcReady = id => vcAdd(async () => { const R = VCR[id], n = 'voice-' + id + '.zip', loc = path.join(process.env.DMM_VOICES || path.dirname(process.argv[1] || '.'), n); let b = await fs.readFile(loc).catch(() => null); if (!b || sha256(b) !== R.h) { const r = await fetch(REL_FILES + n, {signal: AbortSignal.timeout(300000)}); if (!r.ok) throw new Error('сервер ответил ' + r.status); b = Buffer.from(await r.arrayBuffer()); }
+  if (sha256(b) !== R.h) throw new Error('контрольная сумма не сходится'); return b; }, {key: id, name: VCR[id].name, mb: VCR[id].mb, raw: true, v: (VCR[id].auto || {}).v});
+const vcAuto = () => { if ((cfg.va || {}).vc0 || VCG.p || VCG.err) return; const r = Object.entries(VCR).find(([k, x]) => x.auto && x.auto.lang === vaLang() && !vcAll()[k]); if (r) vcReady(r[0]).catch(() => {}).then(() => { if (!VCG.err) { cfg.va.vc0 = true; return saveCfg(); } }); }; // сама — один раз: удалённая не возвращается
+// ---- голос ответа (решения 3, 4, 6): фразы — по порядку; звук — телефону кусками, под номером фразы
+const VT = {q: [], on: false, g: 0, cur: null, bad: new Map()};
+function vaVoice(o) { VT.q.push(o); if (!VT.on) vaTalk(); }
+async function vaTalk() { VT.on = true; while (VT.q.length) { const o = VT.q.shift(); await vaPhrase(o, VT.g).catch(e => console.log('Голос: ' + (e.message || e))); } VT.on = false; }
+async function vaPhrase(o, g) { const off = () => g !== VT.g, put = m => { if (!off()) vaTell(Object.assign({t: 'pcm', k: o.k}, m)); }, W = vcFor(o.lang), no = w => { if (off()) return; vaErr(w.x, w.lang); put({end: true, err: true}); };
+  if (!W) return no(vcWhy(o.lang)); const rate = vcAll()[W.m].rate; let e = '', got = false; if (Date.now() - (VT.bad.get(W.m) || 0) > 60000) for (let n = 0; n < 2; n++) { // упала — один перезапуск; снова — минуту ответы текстом
+    try { const P = await vcOpen(W.m); if (off()) return; const id = rid(); let stop; const cut = new Promise(k => { stop = k; }); VT.cur = () => { P.stop(id); stop(''); }; e = await Promise.race([cut, vcOne(P, {id, text: o.s, voice: W.v, lang: vcL(o.lang), prev: o.prev || ''}, x => { got = true; put({r: rate, d: x.pcm, at: x.at}); })]); VT.cur = null; if (off()) return; if (!e || got) { vaErr(''); return put(e ? {end: true, err: true} : {end: true}); } if (!P.dead) break; } catch (x) { e = x.message; } }
+  if (off()) return; if (e) { console.log('Модель речи не ответила: ' + e); VT.bad.set(W.m, Date.now()); } no({x: /изменились/.test(e) ? 'Файлы модели речи изменились: добавьте её заново' : 'Модель речи не ответила'}); }
+function vaHush() { VT.g++; VT.q = []; if (VT.cur) { const f = VT.cur; VT.cur = null; f(); } }
+// телефону: где файлы, готовы ли модели, клавиша
+function vaCfg() { const N = vaNeed(), stt = vaStt(); vaTell({t: 'cfg', files: path.join(DIR, 'phone'), dir: VAD, ready: N.every(vaHas), stt, key: +((cfg.va || {}).key || 0), way: (cfg.va || {}).way || 'hold'}); if (!(cfg.va || {}).on) return; if (!N.every(vaHas)) { if (!VAG.p && !VAG.err) vaGet(); } else vcAuto(); } // модель речи — после слуха
+// раздел «Голосовой помощник» окна (решение 19)
+const vaMB = L => L.reduce((n, k) => n + VAM[k].mb, 0);
+function vaSet() { if (!vaOn()) return {on: false}; if (!SBXI) sbxInfo().catch(() => {}); const c = cfg.va || {}, N = vaNeed().filter(k => !vaHas(k)), P = VA.ph;
+  return {on: true, link: !!(VA.L && !VA.L.dead), role: !!P.role, voice: !!P.voice, pass: !!P.pass, ready: !N.length, ax: !!P.ax, key: +c.key || 0, way: c.way || 'hold', set: VA.set || null, get: {need: vaMB(N), k: VAG.k, t: VAG.k ? VAM[VAG.k].t : '', mb: VAG.k ? VAM[VAG.k].mb : 0, done: Math.round(VAG.done / 1048576), err: N.length ? VAG.err : ''},
+    vc: {list: Object.entries(vcAll()).map(([id, m]) => ({id, name: m.name, langs: m.langs, mb: m.mb, voices: m.voices})), more: Object.entries(VCR).filter(([k]) => !vcAll()[k]).map(([id, r]) => ({id, name: r.name, langs: r.langs, mb: r.mb})), get: VCG.p || VCG.err ? {id: VCG.id, name: VCG.name, st: VCG.p ? VCG.st : 'err', done: VCG.done, mb: VCG.mb, err: VCG.err} : null, say: vcSay(), sbx: !SBXI || SBXI.kind !== 'none' || !!cfg.sbxOff}}; }
+// «Послушать»: пробная фраза пакета на этом языке → wav
+async function vcPlay(m, v, lang) { const M = vcAll()[m]; if (!M) throw new Error('модели нет'); const l = vcL(lang), t = M.test.find(t => l && vcL(t.lang || M.langs[0]) === l) || M.test[0], P = await vcOpen(m), ch = []; const e = await vcOne(P, {id: rid(), text: t.x, voice: v, lang: vcL(t.lang || M.langs[0]), prev: ''}, x => ch.push(Buffer.from(x.pcm, 'base64')));
+  if (!VA.on) { clearTimeout(VT.idle); VT.idle = setTimeout(() => { if (!VA.on) vcClose(); }, 60000); VT.idle.unref(); } if (e) throw new Error(e); return {wav: vcWav(Buffer.concat(ch), M.rate).toString('base64')}; }
+async function vaOp(b) { const op = String(b.op || ''), c = cfg.va = cfg.va || {}, tell = d => { if (!VA.L || VA.L.dead) throw new Error('Нет связи с DMM Helper: откройте его'); vaTell({t: 'set', do: d}); };
+  if (op === 'get') { VAG.err = ''; vaCfg(); return {ok: true}; }
+  if (op === 'on') { tell('role'); c.on = true; VAG.err = ''; await saveCfg(); vaCfg(); return {ok: true}; }
+  if (op === 'vc-get') { if (!VCR[b.id]) throw new Error('нет такой модели'); vcReady(b.id).catch(() => {}); return {ok: true}; }
+  if (op === 'vc-ok') { if (VCG.ok) VCG.ok(!!b.yes); return {ok: true}; } // «Медленнее речи … Добавить?»
+  if (op === 'vc-err') { if (!VCG.p) VCG.err = ''; return {ok: true}; }
+  if (op === 'vc-del') { if (!vcAll()[b.id]) throw new Error('модели нет'); await vcDel(b.id); return {ok: true}; }
+  if (op === 'vc-play') return vcPlay(String(b.m), String(b.v), b.lang);
+  if (op === 'vc-say') { const S = vcSay(), M = vcAll()[b.m], l = vcL(b.lang), w = {m: String(b.m), v: String(b.v)}; if (b.lang && b.off) delete S.by[l]; else { if (!M || !M.voices.some(x => x.id === w.v)) throw new Error('нет такого голоса'); if (b.lang) { if (!M.langs.some(x => vcL(x) === l)) throw new Error('модель не знает этого языка'); S.by[l] = w; } else S.def = w; } await saveCfg(); vcNews(); return {ok: true}; }
+  if (op === 'way') { if (!['once', 'twice', 'hold'].includes(b.way)) throw new Error('нет такого способа'); c.way = b.way; await saveCfg(); vaCfg(); return {ok: true}; } // как нажимать свою клавишу (решение 2б)
+  if (op === 'key-del') { delete c.key; await saveCfg(); vaCfg(); return {ok: true}; }
+  if (!['voice', 'pass', 'key', 'ax', 'voice-del', 'pass-del', 'off'].includes(op)) throw new Error('нет такого действия');
+  VA.set = null; tell(op); return {ok: true}; }
+// ход настройки с телефона; выбранная клавиша
+async function vaDone(m) { if (m.key) { cfg.va = Object.assign(cfg.va || {}, {key: +m.key}); VA.set = null; await saveCfg(); return vaCfg(); } VA.set = m.st ? {do: String(m.do || ''), st: String(m.st), n: +m.n || 0} : null; }
+// соединение со службой: держится, пока работает помощник; порвалось — заново
+async function vaLink() { for (;;) { try { const L = await axOpen(); L.line = l => { let m; try { m = JSON.parse(l); } catch (e) { return; } if (m && m.t) Promise.resolve().then(() => vaIn(m)).catch(e => vaErr(String((e && e.message) || e))); }; await L.cmd('va'); VA.L = L; VA.sent.clear(); while (!L.dead) { await wait(1000); if (VA.on) await vaRun(); } } catch (e) {} VA.L = null; await wait(2000); } }
 
 // запросы страницы сайта (PORT) — через интернет-адрес помощника; без Origin с x-dmm-relay — запрос страницы claude.ai через другого помощника (коннектор)
 async function api(req, res, u, origin) {
@@ -4040,6 +4446,7 @@ busy(serve(false), PORT, 'порт страниц').listen(PORT, '127.0.0.1', ()
   newCode();
   limNow().then(L => { if (L.length) console.log('Ограничения на этом устройстве:\n - ' + L.join('\n - ') + '\n'); });
   tunnel(); setInterval(tunnel, 10000).unref();
+  if (vaOn()) vaLink(); // голосовой помощник телефона (запрос 67)
   if (DMMAPP && APKV >= HWV) setTimeout(() => { hwSync().catch(() => {}); }, 2000).unref(); // переключатели «Разрешений» — службе DMM Helper (решение 6)
   if (!NOUPD && process.env.DMM_WORKER === '1') { if (process.env.DMM_UPDATE_DELAY) setTimeout(updCheck, +process.env.DMM_UPDATE_DELAY).unref(); /* только тест; обновление — только по кнопке «Проверить обновление» (запрос 54) */ setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); }
   else if (process.env.DMM_BR_AUTO === '1') setTimeout(brAuto, +process.env.DMM_BR_DELAY || 30000).unref(); // тест: сам ставит и без рабочего процесса
