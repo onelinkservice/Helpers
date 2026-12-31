@@ -44,10 +44,11 @@ const argv = process.argv.slice(2);
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 39;
+const VERSION = 40;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 40, date: '2026-12-31', items: ['DMM Helper на телефоне запускается: помощник 39 закрывался с ошибкой «Cannot access WPL».']},
   {v: 39, date: '2026-12-31', items: ['DMM Helper на телефоне снова запускается: помощник 38 закрывался сразу после запуска.']},
   {v: 38, date: '2026-12-30', items: ['Голосовой помощник телефона — ваш Ассистент вместо помощника Google: вызывается поверх любого приложения и на заблокированном экране. Включить: «Голосовой помощник» в этом окне. Нужен DMM Helper сборки 13.', 'У голосового помощника свой голос: модели речи — по языкам, можно добавить любую.', 'Ассистент отвечает на сообщения из уведомлений телефона.']},
   {v: 37, date: '2026-12-28', items: ['Песочница работает и на телефонах, в ядре которых нет Landlock (ядро от 5.9): программы агентов видят только рабочую папку, пароль для них не нужен.', '«Выполнять сразу» действует и на команды, свои инструменты, MCP-серверы и нейросети по подписке.', 'Поле пароля в запросе разрешения больше не сбрасывается, пока вы пишете.', '«Проверка из интернета: нет ответа» называет настоящую причину.']},
@@ -484,12 +485,17 @@ async function device() {
 }
 const rdf = f => fs.readFile(f, 'utf8').catch(() => null);
 // Android: счётчики сети с начала работы устройства — от приложения (TrafficStats) строками «net <приём> <передача>» во входе процесса (/proc/net приложениям закрыт)
+let INQ = []; // остальные строки DMM Helper, пришедшие, пока этот файл загружается, — разбираются в его конце: здесь ещё не всё создано (запрос 67, решение 25)
 const ANET = {}, ANETP = new Promise(ok => { if ((process.platform !== 'android' && !ASKK) || process.stdin.isTTY) return ok(); if (process.platform !== 'android') ok(); let b = '';
   process.stdin.setEncoding('utf8'); process.stdin.on('data', x => { b += x; let i; while ((i = b.indexOf('\n')) >= 0) { const f = b.slice(0, i).split(' '); b = b.slice(i + 1); if (f[0] === 'net') { ANET.rx = +f[1]; ANET.tx = +f[2]; ok(); }
-    else if (f[0] === 'nfy' && ASKK) NFY = f[1] !== 'off';
-    else if ((f[0] === 'wtap' || f[0] === 'wplaced') && (ASKK || process.platform === 'android')) wdgIn(f[0], f.slice(1).join(' ')); /* «Виджет DMM» (запрос 50, решение 4) */
-    else if (f[0] === 'ask' && ASKK && ['once', 'always', 'deny'].includes(f[2])) { const x = pending.get(f[1]); if (x && (!x.pw || f[2] === 'deny')) x.done(f[2]); } } /* с паролем сети — только окно: кнопка уведомления старого DMM Helper его не разрешает (решение 13г) */ }).on('end', ok).on('error', ok);
+    else if (INQ) INQ.push(f); else inLine(f); } }).on('end', ok).on('error', ok);
   setTimeout(ok, 3000).unref(); });
+// строка DMM Helper: включены ли уведомления, «Виджет DMM» (запрос 50, решение 4), ответ из уведомления (с паролем сети — только окно: кнопка уведомления старого DMM Helper его не разрешает, решение 13г)
+function inLine(f) {
+  if (f[0] === 'nfy' && ASKK) NFY = f[1] !== 'off';
+  else if ((f[0] === 'wtap' || f[0] === 'wplaced') && (ASKK || process.platform === 'android')) wdgIn(f[0], f.slice(1).join(' '));
+  else if (f[0] === 'ask' && ASKK && ['once', 'always', 'deny'].includes(f[2])) { const x = pending.get(f[1]); if (x && (!x.pw || f[2] === 'deny')) x.done(f[2]); }
+}
 // счётчики с начала работы устройства: байты сети; загрузка GPU, %
 async function counters() {
   const r = {net: null, gpu: null};
@@ -3165,7 +3171,6 @@ async function fileGc() { const txt = Object.values(DATA).map(x => x.data + '\n'
 const FKEEP = process.env.DMM_SRV_FAST ? 0 : 864e5; // файл моложе суток не удаляется: его могли прикрепить к ещё не отправленному сообщению (моё решение)
 function fileGcStart() { setInterval(() => { fileGc().catch(() => {}); }, process.env.DMM_SRV_FAST ? 5000 : 600000).unref(); } // раз в 10 минут (в тестах — 5 с)
 if (process.env.DMM_FILE_GC === '1') fileGcStart(); // удаления файлов в этом выпуске нет — вопрос пользователю (запрос 56, решение 1); включается только в тестах
-lanStart(); // в сети устройств — принимать их и из домашней сети
 H['/net/set'] = async (b, o) => {
   const p = String(b.password || ''); if (p.length < 8) throw new Error('пароль сети — не короче 8 знаков');
   if (netOn()) throw new Error('это устройство уже в сети устройств: сначала «Выйти из сети»');
@@ -4438,6 +4443,7 @@ const serve = w => http.createServer(async (req, res) => {
 const busy = (sv, p, nm) => { let n = 0; sv.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; if (++n <= 6) return setTimeout(() => sv.listen(p, '127.0.0.1'), 1000); // старые запуски песочницы завершаются за ~2 с после выхода прежнего помощника
   console.log('Порт помощника занят другой программой (' + nm + ' ' + p + '): помощник не запускается'); process.exit(1); }); return sv; }; // занятый порт — не открывать чужое окно (решение 13з, 5)
 if (DMMAPP) await cpuFix(); // до первого их запуска
+lanStart(); // в сети устройств — принимать их и из домашней сети; после последнего ожидания: соединение придёт, когда файл загружен целиком (запрос 67, решение 25)
 busy(serve(true), WPORT, 'окно').listen(WPORT, '127.0.0.1');
 // инструменты DMM для нейросетей по подписке (запрос 33, решение 9) — на своём порту MPORT (случайный при запуске): в песочнице порт окна закрыт (запрос 9, решение 13в)
 let MPORT = 0; const MSRV = http.createServer(async (req, res) => { const u = new URL(req.url, 'http://x'); try { if (u.pathname.startsWith('/aimcp/')) return await aiMcp(req, res, u); send(res, 404, {error: 'нет'}); } catch (e) { send(res, 500, {error: String(e && e.message || e)}); } });
@@ -4911,3 +4917,5 @@ async function pairOp(b) { const op = String(b.op || '');
 async function pairState() { return {mode: PX.mode, st: PX.st, sas: PX.st === 'sas' || PX.st === 'code' || PX.st === 'check' ? PX.sas : '', mine: PX.mine, theirs: PX.theirs, err: PX.err, name: await myName(), code: PX.mode === 'join' && codeOn() ? code : '', on: netOn(), near: Object.entries(PX.near).filter(([, v]) => Date.now() - v.t < 60000).map(([hash, v]) => ({hash, name: v.name}))}; }
 setInterval(rnsBridges, 15000).unref();
 rnsStart().catch(e => { RNSX.err = e.message; });
+// файл загружен целиком: строки DMM Helper, пришедшие раньше, — по порядку, дальше — сразу
+{ const L = INQ; INQ = null; L.forEach(inLine); }
