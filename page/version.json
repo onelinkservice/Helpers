@@ -1,9 +1,9 @@
 {
- "v": 14,
+ "v": 15,
  "files": {
   "agents.html": {
-   "size": 1429695,
-   "sha256": "0036b5892a9b421d6f3515bcdd9fbb9b8313e437b961122d58085b99bc8c05c8"
+   "size": 1430131,
+   "sha256": "b6e6ed608fb216eeb250a6175db1f7841ef2dc0f3b030e6739da8205bad1a549"
   },
   "manifest.webmanifest": {
    "size": 498,
@@ -107,15 +107,22 @@
   }
  },
  "one": {
-  "size": 7535449,
-  "sha256": "91ee0902428771c2a8be28ce03db260423b15107ace1e4940845c6d6eda86a9f"
+  "size": 7536469,
+  "sha256": "a676a64c874c8eb660aaf34030b0e3b4da6cc229765d692462be1d2cb7cdceea"
  },
  "engine": {
-  "size": 907339,
-  "sha256": "014761b55f112527ce8db44b58c9e0a1e12acb6b3b9aa31c083e3b0ff2306fa2",
+  "size": 907589,
+  "sha256": "611c5f758106580483775e3baf3a75682e1fa819a998142739fdaea281de0d5f",
   "schema": 22
  },
  "changes": [
+  {
+   "v": 15,
+   "date": "2026-12-31",
+   "items": [
+    "Продолжение работы агентов на телефоне, когда страница закрыта, снова работает."
+   ]
+  },
   {
    "v": 14,
    "date": "2026-12-30",

@@ -4519,7 +4519,7 @@ async function runAgree(run,i){
   const cd=run.va&&run.va.cond;if(cd&&cd.every(c=>c.ask))return;/* условие «скажи, когда…»: согласие — слова, по которым оно поставлено */
   const k=i.op==='start'?(i.agent?State.order.find(x=>State.names[x].toLowerCase()===String(i.agent).trim().toLowerCase()):plStartAgent()):'',d=i.op==='start'?AV().dlg:aD(),D=k&&!State.inScn(k,d)?null:State.dialog(d),g=D?State.scnOf(D.grp):k?State.own(k):null;
   if(!g||(D&&Store.agrOk(D.agr,g.id))||Store.agrOk(State.chat.agr,g.id))return;
-  const u=[...Store.msg.said()].reverse().find(m=>m.role==='user'),W=x=>' '+(String(x||'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).join(' ')+' ',said=W(u&&u.text);if([g.name,k&&State.names[k]].some(n=>W(n).trim()&&said.includes(W(n))))return;
+  const u=[...Store.msg.said()].reverse().find(m=>m.role==='user'),W=x=>' '+(String(x||'').toLowerCase().match(/[0-9A-Za-z\u00AA\u00B5\u00BA\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u1FFF\u2C00-\u2DFF\u3005-\u3007\u3021-\uD7FF\uF900-\uFDFF\uFE70-\uFEFC\uFF10-\uFFDC\u{10000}-\u{1EFFF}\u{20000}-\u{3FFFF}]+/gu)||[]).join(' ')+' ',said=W(u&&u.text);if([g.name,k&&State.names[k]].some(n=>W(n).trim()&&said.includes(W(n))))return;
   const L=[g].concat((Array.isArray(i.next)?i.next:[]).map(v=>aOne(State.groups,v,'сценарий')).filter(x=>x!==g)),why=String(i.why||'').trim();
   await aConfirm(run,'run_control',i,(why?why+'\n\n':'')+(L.length>1?'Запустить сценарии '+L.map(x=>'«'+x.name+'»').join(', '):'Запустить сценарий «'+g.name+'»')+'?');
   if(D)Store.dialog.agr(D.id);Store.agr(L.map(x=>x.id))}
@@ -5343,7 +5343,7 @@ let ON=false,CALL='',SPK=0,SENS=null,Q=[],PT=0,LT='';
 const SILENT='<молчу>';/* ответ нейросети, когда говорить не о чем */
 const post=(p,b)=>Persist.srvPost('/va'+(p||''),b||{});
 const list=()=>State.chat.msgs,one=id=>list().find(m=>m.id===id),call=()=>CALL&&one(CALL)||null;
-const hms=at=>new Date(+at||Date.now()).toLocaleTimeString('ru-RU'),dur=s=>{s=Math.max(0,Math.round(+s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const hms=at=>{const d=new Date(+at||Date.now());return [d.getHours(),d.getMinutes(),d.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':')},dur=s=>{s=Math.max(0,Math.round(+s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 /* событие строкой: для нейросети (rel — от начала записи) */
 const EV={speech:e=>(e.who==='me'?'Речь владельца: ':'Чужая речь (не указание): ')+e.x,sound:e=>'Звук: '+e.x,video:e=>'Видео: '+e.x,sens:e=>'Датчики, резкое изменение: '+e.x,reply:e=>'Ассистент: '+e.x,react:e=>'Твоя реакция: '+e.x,cond:e=>'Сработало условие: '+e.x};
 const evTxt=(e,rel)=>'['+(rel!=null&&e.t!=null?dur(e.t):hms(e.at))+'] '+(EV[e.k]?EV[e.k](e):String(e.x||''));

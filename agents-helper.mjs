@@ -44,10 +44,11 @@ const argv = process.argv.slice(2);
 if (argv[0] === '--engine') await engineChild();
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const all = k => argv.flatMap((a, i) => a === '--' + k && argv[i + 1] ? [argv[i + 1].replace(/\/+$/, '')] : []);
-const VERSION = 38;
+const VERSION = 39;
 // журнал изменений помощника (запрос 45, решение 4): после самообновления окно показывает изменения версий новее показанной; верхняя запись — эта версия (проверяет helper/release.js)
 let APKN = null; // новая сборка DMM Helper в Helpers и её изменения (apkCheck)
 const CHANGES = [
+  {v: 39, date: '2026-12-31', items: ['DMM Helper на телефоне снова запускается: помощник 38 закрывался сразу после запуска.']},
   {v: 38, date: '2026-12-30', items: ['Голосовой помощник телефона — ваш Ассистент вместо помощника Google: вызывается поверх любого приложения и на заблокированном экране. Включить: «Голосовой помощник» в этом окне. Нужен DMM Helper сборки 13.', 'У голосового помощника свой голос: модели речи — по языкам, можно добавить любую.', 'Ассистент отвечает на сообщения из уведомлений телефона.']},
   {v: 37, date: '2026-12-28', items: ['Песочница работает и на телефонах, в ядре которых нет Landlock (ядро от 5.9): программы агентов видят только рабочую папку, пароль для них не нужен.', '«Выполнять сразу» действует и на команды, свои инструменты, MCP-серверы и нейросети по подписке.', 'Поле пароля в запросе разрешения больше не сбрасывается, пока вы пишете.', '«Проверка из интернета: нет ответа» называет настоящую причину.']},
   {v: 36, date: '2026-12-27', items: ['Работа без открытой страницы идёт на всех устройствах сети, а не только на том, которое её подхватило.', 'Сеть устройств на Android снова ставится: нужный ей пакет стал больше прежнего предела.']},
@@ -4045,8 +4046,8 @@ async function srvSelf(ent, first, s, pth, b) { const R = (c, j) => [c, j], tent
 // Здесь — связь между ними: строки JSON по соединению со службой (команда va), команды движку (/srv/self/cmd), условия по датчикам, разрешение опасного на заблокированном телефоне, модели речи.
 // Фрагмент до «конец» — без сети и файлов: выражения условий и деление ответа на фразы
 const VA = {L: null, ph: {}, on: false, locked: false, t0: 0, s: null, q: [], call: '', st: null, sent: new Map(), sens: null, ev: null, waits: new Map(), turn: '', ask: null, say: null, frame: null, eyes: null, touch: {}, idle: 0, stock: [], stockN: 0, late: null, fillAt: 0, vis: false, mine: 0, paid: new Set(), jl: [], wake: [], err: '', set: null, to: ''};
-// выражение условия (решение 16а): свой разбор, кода не выполняет. → {fn(имя → значение), names, ev — есть ли событие}
-function vaExpr(src) { const T = [], names = new Set(), RX = /\s*(?:(\d+(?:\.\d+)?)|"([^"]*)"|«([^»]*)»|'([^']*)'|([\p{L}_][\p{L}\p{N}_-]*(?:\.[\p{L}\p{N}_]+)*)|(!=|>=|<=|<>|[-+*\/=<>(),]))/yu; src = String(src || '').trim(); if (src.length > 1000) throw new Error('выражение длиннее 1000 знаков');
+// выражение условия (решение 16а): свой разбор, кода не выполняет. Буквы — диапазонами: Node.js в DMM Helper собран без таблиц Unicode (решение 24). → {fn(имя → значение), names, ev — есть ли событие}
+function vaExpr(src) { const T = [], names = new Set(), RX = /\s*(?:(\d+(?:\.\d+)?)|"([^"]*)"|«([^»]*)»|'([^']*)'|([A-Za-z\u00AA\u00B5\u00BA\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u1FFF\u2C00-\u2DFF\u3005-\u3007\u3021-\uD7FF\uF900-\uFDFF\uFE70-\uFEFC\uFF10-\uFFDC\u{10000}-\u{1EFFF}\u{20000}-\u{3FFFF}_][0-9A-Za-z\u00AA\u00B5\u00BA\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u1FFF\u2C00-\u2DFF\u3005-\u3007\u3021-\uD7FF\uF900-\uFDFF\uFE70-\uFEFC\uFF10-\uFFDC\u{10000}-\u{1EFFF}\u{20000}-\u{3FFFF}_-]*(?:\.[0-9A-Za-z\u00AA\u00B5\u00BA\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u1FFF\u2C00-\u2DFF\u3005-\u3007\u3021-\uD7FF\uF900-\uFDFF\uFE70-\uFEFC\uFF10-\uFFDC\u{10000}-\u{1EFFF}\u{20000}-\u{3FFFF}_]+)*)|(!=|>=|<=|<>|[-+*\/=<>(),]))/yu; src = String(src || '').trim(); if (src.length > 1000) throw new Error('выражение длиннее 1000 знаков');
   while (RX.lastIndex < src.length) { const at = RX.lastIndex, m = RX.exec(src); if (!m) throw new Error('не разобрано: «' + src.slice(at, at + 20) + '»'); T.push(m[1] != null ? {v: +m[1]} : m[2] != null || m[3] != null || m[4] != null ? {v: m[2] ?? m[3] ?? m[4]} : m[5] != null ? {w: m[5]} : {o: m[6]}); if (RX.lastIndex === src.length) break; }
   const KW = {и: 'and', and: 'and', или: 'or', or: 'or', не: 'not', not: 'not', содержит: 'has', contains: 'has'}, FN = {abs: Math.abs, max: Math.max, min: Math.min}; let i = 0, deep = 0;
   const kw = () => T[i] && T[i].w ? KW[T[i].w.toLowerCase()] || '' : '', op = L => T[i] && L.includes(T[i].o) ? T[i++].o : '', num = v => typeof v === 'number' ? v : NaN, str = v => String(v).toLowerCase();
@@ -4212,7 +4213,7 @@ function vaGet() { if (VAG.p) return VAG.p; VAG.err = ''; return VAG.p = (async 
 // prev — отметка, действовавшая перед фразой} и {stop: id}; от неё: {ready: true}, {id, pcm — звук 16 бит моно, at: [{i — место слова в тексте без отметок, t — секунды от начала куска}]}, {id, end: true} или {id, err}.
 // Готовые (VCR) и чужие пакеты — одним путём; готовый — архив рядом с помощником или из Helpers, модель скачивается по «files» пакета
 const VCD = path.join(os.homedir(), '.agents-helper', 'voices'), VCR = {
-  gigaedge: {h: 'bb858030783e8c1f12f8a9d66bacfe7c36c0c8cf5e6d22b89251cbeb3bf9e2f7', name: 'GigaEdge', langs: ['ru'], mb: 267, auto: {lang: 'ru', v: '7'}}}; // auto — на телефоне с этим языком ставится сам, с этим голосом (решение 7а)
+  gigaedge: {h: 'fdcf9ce98501f298fdbc02a18ee78ba23b10a58dac10ccfd1a28762f1067b969', name: 'GigaEdge', langs: ['ru'], mb: 267, auto: {lang: 'ru', v: '7'}}}; // auto — на телефоне с этим языком ставится сам, с этим голосом (решение 7а)
 const vcAll = () => cfg.voices = cfg.voices || {}, vcL = x => String(x || '').toLowerCase().split(/[-_]/)[0], vaLang = () => vcL(VA.ph.lang) || 'ru';
 const vcSay = () => { const c = cfg.va = cfg.va || {}; return c.say = c.say || {def: null, by: {}}; };
 const vcFor = lang => { const S = vcSay(), l = vcL(lang), ok = w => w && vcAll()[w.m] && vcAll()[w.m].langs.some(x => vcL(x) === l) ? w : null; return ok(S.by[l]) || ok(S.def); }; // есть строка языка — её голос, нет — «По умолчанию» (решение 5)
