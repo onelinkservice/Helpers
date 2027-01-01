@@ -1,9 +1,9 @@
 {
- "v": 15,
+ "v": 16,
  "files": {
   "agents.html": {
-   "size": 1430131,
-   "sha256": "b6e6ed608fb216eeb250a6175db1f7841ef2dc0f3b030e6739da8205bad1a549"
+   "size": 1443642,
+   "sha256": "9daf76bfa8e44f6ded33c9734a96288e23edd90c8590f91abf2666ea91ca8935"
   },
   "manifest.webmanifest": {
    "size": 498,
@@ -107,15 +107,22 @@
   }
  },
  "one": {
-  "size": 7536469,
-  "sha256": "a676a64c874c8eb660aaf34030b0e3b4da6cc229765d692462be1d2cb7cdceea"
+  "size": 7567992,
+  "sha256": "8ce300e39f64bc4072fcf234ea7b7d38ef9c09635351295d44660b44ad3c6d30"
  },
  "engine": {
-  "size": 907589,
-  "sha256": "611c5f758106580483775e3baf3a75682e1fa819a998142739fdaea281de0d5f",
-  "schema": 22
+  "size": 920125,
+  "sha256": "b25cf82deddc7ff6e614adf5d401599d9172bb6fdbd3722da6a0f0ab6581c1fb",
+  "schema": 23
  },
  "changes": [
+  {
+   "v": 16,
+   "date": "2027-01-01",
+   "items": [
+    "В чате Ассистента видно, кто ответил — он или его клон с телефона."
+   ]
+  },
   {
    "v": 15,
    "date": "2026-12-31",
