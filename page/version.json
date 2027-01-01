@@ -1,9 +1,9 @@
 {
- "v": 17,
+ "v": 18,
  "files": {
   "agents.html": {
-   "size": 1446380,
-   "sha256": "5632954ad6924f84d0dd3d4d6c6d6d98e0e10280de3e9420d19e81f98adff0e8"
+   "size": 1450430,
+   "sha256": "75a043cba8b28fe10537c06ef7e9ac8db9fea1acf99a96091b1a29710ab127a9"
   },
   "manifest.webmanifest": {
    "size": 498,
@@ -107,15 +107,22 @@
   }
  },
  "one": {
-  "size": 7574382,
-  "sha256": "f32ef420f71969d12c03d5aedc12132fc4dd9b122cd1118833441b88576d4895"
+  "size": 7583832,
+  "sha256": "a3f1694d5779d8dac51a7ca2bde1e8fe8fcf170ac0ec9e2ac14e9e19913e3c79"
  },
  "engine": {
-  "size": 922181,
-  "sha256": "04bd8e67f60e67fd727861ef61fca8b1aae0c97f8d8a63ecc02c47b5708ffb90",
+  "size": 926231,
+  "sha256": "320e183211d8b63a356eeda72192592ec6d0b7ecd7a0a3c68c42061699146fd2",
   "schema": 23
  },
  "changes": [
+  {
+   "v": 18,
+   "date": "2027-01-01",
+   "items": [
+    "Голосовой помощник помнит, что не успел досказать, когда его перебили, и может к этому вернуться."
+   ]
+  },
   {
    "v": 17,
    "date": "2027-01-01",

@@ -4641,7 +4641,7 @@ async function asstChat(am,o){const va=o&&o.va||null,by=(o&&o.by)||0,peer=(o&&o.
   try{
     const go=im=>LLM.withTO(run,(sg,hold)=>LLM.call(prompt,Object.assign({},LLM.mopt('',State.chat.models),{rule:State.chat.rule,tools:tl.map(t=>Object.assign({},t,{execute:hold(async i=>{const r=await t.execute(i);return typeof r==='string'?r+aNews(run):r})})),keep:A_KEEP,signal:sg,turns:40},va?{va:va.id,onText:(t,n)=>Voice.onText(run,t,n)}:{},im.length?{images:im}:{}))),im=va?(va.imgs||[]).map(x=>Voice.blob(x.b||x)):[];
     let r;try{r=await go(im)}catch(e){if(!im.length||run.stop||run.acts.length||!Voice.blind(e))throw e;r=await go([])}/* нейросеть не принимает картинки — ход без них (запрос 67, решение 12) */
-    if(!run.stop){out=Voice.eyes(r&&r.text!=null?r.text:'').text.trim();if(!(va&&Voice.reply(run,r&&r.text)))Store.msg.add('chat',Object.assign({role:'assistant',text:Voice.shown(r&&r.text!=null?r.text:'',by).trim()||'Готово.',acts:run.acts.slice()},by?{by}:{}))}if(!run.stop)after=run.after;
+    if(!run.stop){const tx=Voice.full(run,r&&r.text!=null?r.text:'');out=Voice.eyes(tx).text.trim();if(!(va&&Voice.reply(run,r&&r.text)))Store.msg.add('chat',Object.assign({role:'assistant',text:Voice.shown(tx,by).trim()||'Готово.',acts:run.acts.slice()},by?{by}:{}))}if(!run.stop)after=run.after;
     if(!am&&!peer&&!run.stop&&aRec(by).fail)Store.fail(null,by);/* ход на слова пользователя прошёл без сбоя — сбой забыт (запрос 58, решение 1) */
   }catch(e){if(!run.stop){const t=failText(e);out=t;Store.msg.add('chat',Object.assign({role:'assistant',text:t,fail:true,acts:run.acts.slice()},by?{by}:{}));Store.fail({text:t},by);Voice.failed(run,t);Store.log.add({t:new Date().toLocaleTimeString('ru-RU'),d:'',agent:aNm(by),block:'',what:t,text:''})}}
   finally{run.done=true;if(peer&&peer.id&&!run.stop){const m=State.chat.msgs.find(x=>x.id===peer.id);if(m)Store.msg.set(m,{due:undefined})}if(aRun(by)===run)aPut(by,null);if(!run.lost&&(aRec(by).turn||{}).at===run.turn.at)Store.turn(null,by);/* только свой снимок: новый ход после «Стоп» не стирается */Bus.emit('achat');if(after)after().catch(e=>{aSay('Не открыто: '+((e&&e.message)||e),by);aPump()});else if((run.stop||!aMail(by))&&!by)aPump()}
@@ -5403,7 +5403,9 @@ function prompt(run){const v=run.va,L=['Пользователь говорит 
   if(v.say)L.push('Ответ будет произнесён вслух: отвечай так, как говорят, коротко, без разметки, списков и ссылок.'+(voiceTxt()?'\n'+voiceTxt():''));
   if(v.cond)L.push(v.cond.map(c=>'Сработало условие пользователя: «'+c.on+'». Сделай: '+c.act+'.').join('\n'));
   if(v.calm)L.push('Пользователь сейчас ничего не говорил: пришли новые события (последние — в переписке и в резких изменениях датчиков). Если говорить или делать нечего — ответь только '+SILENT+'.');
-  if(v.cut)L.push('Пользователь перебил тебя новой фразой. Что из прежнего продолжать, реши сам; сделанное не повторяй.');
+  if(v.cut||v.rest){const r=v.rest||{};L.push('Прерывание. Пользователь заговорил, '+(r.x?'когда ты ещё не договорил: речь остановлена, место запомнено. Не прозвучало: «'+eyes(r.x).text.trim()+'».'+(r.done?' Ответ был дописан до конца.':' Дописать ответ ты не успел.'):'пока ты готовил ответ.')
+    +'\nРеши по его словам и переписке, что сейчас уместно: ответить и вернуться к прежнему, ответить заново, просто продолжить, больше к прежнему не возвращаться или промолчать ('+SILENT+').'
+    +(r.x?' Вернуться к недосказанному — отметка <дальше> в том месте ответа, где оно должно прозвучать: программа вставит его туда целиком, с начала прерванного предложения; своими словами его не пересказывай. Без отметки оно не прозвучит.':'')+' Сказанное и сделанное не повторяй.')}
   const s=sensTxt(SENS);if(s)L.push('Датчики телефона сейчас (среднее за секунду; затем наименьшее и наибольшее по каждому значению):\n'+s);
   if(JL.length)L.push('Резкие изменения датчиков:\n'+JL.map(e=>'['+hms(e.at)+'] '+e.x).join('\n'));
   const ey=eyesTxt();if(ey)L.push(ey);
@@ -5413,8 +5415,19 @@ function prompt(run){const v=run.va,L=['Пользователь говорит 
 let EYES='',TOUCH='';/* правила глаз и имена значений прикосновений — у окна телефона */const FELT=[];/* что делали с телефоном и чем он ответил — последние 16 */
 const felt=()=>FELT.length?'Недавно с тобой:\n'+FELT.map(f=>'['+hms(f.at)+'] '+f.x).join('\n'):'';
 /* текст ответа → {text — без отметок, marks — глаза [{at — место в text, v — описание}], voice — отметки голоса и языка [{at, k, v}] (запрос 69, решения 4, 6)}; недописанная отметка в конце — тоже не текст */
-const MARKS=['глаза','голос','язык'];
-function eyes(x){const s=String(x||'').replace(/<([а-яё]*)(:[^<>]*)?$/i,(m,w,c)=>MARKS.some(k=>c?k===w.toLowerCase():k.startsWith(w.toLowerCase()))?'':m),marks=[],voice=[];let text='',p=0;for(const m of s.matchAll(/<(глаза|голос|язык):\s*([^<>]*)>[ \t]*/gi)){text+=s.slice(p,m.index);p=m.index+m[0].length;const k=m[1].toLowerCase(),v=m[2].trim();if(k!=='глаза')voice.push({at:text.length,k,v});else if(v)marks.push({at:text.length,v})}return {text:text+s.slice(p),marks,voice}}
+const MARKS=['глаза','голос','язык','дальше'];
+function eyes(x){const s=String(x||'').replace(/<([а-яё]*)(:[^<>]*)?$/i,(m,w,c)=>MARKS.some(k=>c?k===w.toLowerCase():k.startsWith(w.toLowerCase()))?'':m),marks=[],voice=[],tags=[];/* tags — все отметки, как написаны */let text='',p=0;for(const m of s.matchAll(/<(глаза|голос|язык):\s*([^<>]*)>[ \t]*/gi)){text+=s.slice(p,m.index);p=m.index+m[0].length;const k=m[1].toLowerCase(),v=m[2].trim();tags.push({at:text.length,k,s:m[0].trim()});if(k!=='глаза')voice.push({at:text.length,k,v});else if(v)marks.push({at:text.length,v})}return {text:text+s.slice(p),marks,voice,tags}}
+/* ---- прерывание (запрос 71, решения 5, 6): что ответ не успел сказать вслух. LAST — последнее, что каждый говорил: {raw — с отметками, end — дописано}; у хода остаток — va.rest {x — с отметками, done — ответ был дописан}, в ответе он стоит на месте отметки <дальше> ---- */
+const LAST=new Map(),letters=x=>[...String(x||'')].filter(c=>!/[\s*_`#>|]/.test(c))/* без пробелов и разметки: помощник убирает их перед речью */,more=x=>/<дальше>/i.test(x||'');
+/* остаток raw после прозвучавшего cut — с начала прерванного предложения; null — cut не отсюда */
+function left(raw,cut){const r=eyes(raw),t=r.text,c=letters(cut);if(letters(t).slice(0,c.length).join('')!==c.join(''))return null;let n=c.length,p=0,q=0;
+  for(const x of t){const l=letters(x).length;if(l&&!n)break;if(l)n--;p+=x.length}/* p — первый непрозвучавший знак */if(p>=t.length)return '';
+  for(const m of t.matchAll(/[.!?…]+["»”)\]]*\s+|\n+/g)){if(m.index+m[0].length>p)break;q=m.index+m[0].length}
+  const g=r.tags.filter(x=>x.at>=q),/* действуют с прежнего места */on=['язык','голос'].map(k=>(r.tags.filter(x=>x.at<q&&x.k===k).pop()||{}).s||'');let o=on.join(''),a=q;for(const x of g){o+=t.slice(a,x.at)+x.s;a=x.at}return (o+t.slice(a)).trim()}
+/* остаток — на место первой отметки <дальше>, остальные пусты */
+const ins=(x,v)=>{let k=0;return String(x||'').replace(/<дальше>/gi,()=>k++?'':v||'')};
+/* последняя часть ответа хода с остатком, если его не было в прежних */
+function full(run,x){const v=run.va;if(!v)return String(x||'');const P=(v.seg||[]).filter(s=>s&&s.trim());if(P.length&&P[P.length-1].trim()===String(x||'').trim())P.pop();return ins(x,P.some(more)?'':(v.rest||{}).x)}
 /* что умеет голос — словами пакета модели речи; программа знает только форму отметок (запрос 69, решения 4, 6) */
 let VOICE=null;/* {lang — язык телефона, langs — на каких ещё есть голос, can — [{langs, x}]} — от помощника */
 const voiceTxt=()=>{const V=VOICE;if(!V)return '';const L=[];(V.can||[]).forEach(c=>{if(c.x)L.push('Твой голос'+(V.can.length>1?' ('+c.langs.join(', ')+')':'')+' управляется отметкой <голос: …> перед словами, к которым относится; сама она не звучит и не видна. '+c.x)});
@@ -5430,10 +5443,10 @@ let FL=false,FE='';async function fill(){if(FL||!EYES||!ON)return;FL=true;let li
   const r=await post('',{t:'stock',list}).catch(()=>null);if(r&&r.bad&&r.bad.length)Store.log.add({t:hms(),d:'',agent:'Ассистент',block:'',what:'условия реакций не разобраны: '+r.bad.length,text:r.bad.join('\n')})}
 /* ответ по мере появления — вслух (в разговоре и когда сработало условие); t — весь текст части ответа с номером seg */
 let SB=false;const SN=new Map();/* ход → его последний кусок: ходы клонов идут одновременно */async function sayPump(){if(SB)return;SB=true;try{while(SN.size){const [k,x]=[...SN][0];SN.delete(k);await post('',x).catch(()=>{})}}finally{SB=false}}
-function say(run,x,end){const v=run.va,r=eyes(x);SPK=Date.now();SN.set(v.id,{t:'say',run:v.id,by:run.by||0,x:r.text,marks:r.marks,voice:r.voice,end:!!end});sayPump();return r.text}
-function onText(run,t,seg){const v=run.va;if(run.stop||!v)return;v.seg=v.seg||[];v.seg[seg]=String(t||'');const raw=v.seg.filter(x=>x&&x.trim()).join('\n');v.txt=eyes(raw).text;if(!v.say||v.off!=null)return;const s=raw.trim();if(!s||SILENT.startsWith(s)||s.startsWith(SILENT))return;say(run,raw)}
+function say(run,x,end){const v=run.va,r=eyes(x);SPK=Date.now();LAST.set(run.by||0,{raw:x,end:!!end});SN.set(v.id,{t:'say',run:v.id,by:run.by||0,x:r.text,marks:r.marks,voice:r.voice,end:!!end});sayPump();return r.text}
+function onText(run,t,seg){const v=run.va;if(run.stop||!v)return;v.seg=v.seg||[];v.seg[seg]=String(t||'');const raw=ins(v.seg.filter(x=>x&&x.trim()).join('\n'),(v.rest||{}).x);v.txt=eyes(raw).text;if(!v.say||v.off!=null)return;const s=raw.trim();if(!s||SILENT.startsWith(s)||s.startsWith(SILENT))return;say(run,raw)}
 /* ответ готов: в разговоре — событие разговора, иначе — сообщение (его добавляет Ассистент); true — записан или молчание */
-function reply(run,text){const v=run.va,raw=String(text||'').trim(),t=eyes(raw).text.trim(),quiet=eyes(raw).text.trim().startsWith(SILENT);if(v.say&&v.off==null&&!quiet&&raw){v.seg=v.seg||[];const pre=v.seg.filter(x=>x&&x.trim());if(!pre.length||pre[pre.length-1].trim()!==raw)pre.push(raw);v.txt=say(run,pre.join('\n'),true)}
+function reply(run,text){const v=run.va,raw=String(text||'').trim(),t=eyes(full(run,raw)).text.trim(),quiet=t.startsWith(SILENT)||(!t&&more(raw));if(v.say&&v.off==null&&!quiet&&raw){v.seg=v.seg||[];const pre=v.seg.filter(x=>x&&x.trim());if(!pre.length||pre[pre.length-1].trim()!==raw)pre.push(raw);v.txt=say(run,ins(pre.join('\n'),(v.rest||{}).x),true)}
   if(quiet)return true;const c=call();if(!c||c.id!==v.call)return false;Store.msg.ev(c,[Object.assign({at:Date.now(),k:'reply',x:t,tn:run.turn.t0},run.by?{by:run.by}:{},v.off!=null?{cut:v.off}:{})]);return true}
 /* вопрос пользователю в ходе с телефона: в разговоре — событием и вслух */
 /* сбой хода в разговоре — вслух: на экран могут не смотреть */
@@ -5448,11 +5461,14 @@ function pump(){if(!Q.length||!ON||(SPK&&Date.now()-SPK<60000))return;const q=Q.
   if(!cond.length&&!CALL)return;start({cond:cond.length?cond:null,calm:!cond.length,say:true,imgs},by)}
 /* слова пользователя: ответ на вопрос хода или новый ход; идущий ход отпускается, сделанное остаётся (решение 14б) */
 function said(text,o){const to=o.to||0,r=AssistantApp.active(to),c=call(),cb=o.cut==null?-1:o.cutBy||0;/* cb — чью речь перебили (запрос 68, решение 7) */if(r&&r.chatWait){AssistantApp.chatIn(text,to);return}
+  /* недосказанное — новому ходу; перебитый до своего прежнего остатка не дошёл — он остаётся следом */
+  let rest=null;if(cb===to){const e=c&&[...(c.ev||[])].reverse().find(x=>x.k==='reply'&&(x.by||0)===to),S=LAST.get(to)||(e?{raw:e.x,end:true}:null),x=S&&left(S.raw,o.cut);if(x!=null&&(x||r||!S.end))rest={x,done:!r&&S.end}}
+  const old=r&&r.va&&r.va.rest&&!(r.va.seg||[]).some(more)?r.va.rest:null;if(old)rest=rest?{x:[rest.x,old.x].filter(Boolean).join('\n'),done:rest.done&&old.done}:old;
   const was=!!r&&!!r.va&&!!String(r.va.txt||'').trim()&&!r.va.txt.trim().startsWith(SILENT);
   if(r){if(was&&c)Store.msg.ev(c,[Object.assign({at:Date.now(),k:'reply',x:r.va.txt,cut:cb===to?String(o.cut):'',tn:r.turn.t0},to?{by:to}:{})]);AssistantApp.park(to)}
   const rc=cb>=0&&cb!==to?AssistantApp.active(cb):null;if(rc&&rc.va&&rc.va.say&&rc.va.txt&&!rc.chatWait){rc.va.off=String(o.cut);SN.delete(rc.va.id)}/* его ход идёт дальше, но уже без голоса; прозвучавшее — в ответе */
   else if(cb>=0&&c&&!(r&&cb===to)){const e=[...(c.ev||[])].reverse().find(x=>x.k==='reply'&&(x.by||0)===cb);if(e&&e.cut==null&&!String(e.x).trim().endsWith(String(o.cut).trim().slice(-20))){e.cut=String(o.cut);Store.msg.set(c)}}
-  start({cut:!!r,imgs:o.imgs,say:!!o.say},to)}
+  start({cut:!!r,rest,imgs:o.imgs,say:!!o.say},to)}
 /* ---- картинки ---- */
 const blob=b=>typeof b==='string'?new Blob([Uint8Array.from(atob(b),x=>x.charCodeAt(0))],{type:'image/jpeg'}):b;
 /* нейросеть не принимает картинки — ответ сервиса или программы об этом */
@@ -5488,7 +5504,7 @@ let CB=false,CE=[];async function check(evs){const W=()=>waits().filter(m=>!m.ex
   try{while(CE.length&&W().length&&ON){const E=CE,L=W();CE=[];const j=await LLM.withTO(null,sg=>LLM.json('Пользователь попросил дождаться условий. Условия:\n'+L.map(m=>m.id+' (поставлено '+hms(m.at)+'): '+m.on).join('\n')+'\n\nНовые события вокруг телефона:\n'+E.map(e=>evTxt(e)).join('\n')+(sensTxt(SENS)?'\n\nДатчики сейчас:\n'+sensTxt(SENS):'')+'\n\nКакие условия эти события выполнили? Только явно случившиеся. JSON: {"ids":["…"]}',Object.assign({},LLM.mopt('',State.chat.models),{rule:State.chat.rule,signal:sg,va:'check'}))).catch(e=>{Store.log.add({t:hms(),d:'',agent:'Ассистент',block:'',what:'условие словами не проверено: '+((e&&e.message)||e),text:''});return null});
       const ids=j&&Array.isArray(j.ids)?j.ids.map(String).filter(x=>L.some(m=>m.id===x)):[];if(ids.length)fire(ids)}}finally{CB=false}}
 /* ---- разрешение опасного на заблокированном телефоне (решение 17): спрашивает помощник ---- */
-async function guard(run,name){if(!run.va)return;run.now='ждёт пароль или разблокировку';Bus.emit('astate');const r=await post('/unlock',{turn:run.va.id,what:name});if(run.stop)throw new Error('Остановлено');if(!r.ok)throw new Error('не сделано: телефон заблокирован, '+(r.why||'пароль не подошёл')+'. Скажи об этом пользователю')}
+async function guard(run,name){if(!run.va)return;run.now='ждёт парольную фразу или разблокировку';Bus.emit('astate');const r=await post('/unlock',{turn:run.va.id,what:name});if(run.stop)throw new Error('Остановлено');if(!r.ok)throw new Error('не сделано: телефон заблокирован, '+(r.why||'парольная фраза не подошла')+'. Скажи об этом пользователю')}
 /* ---- разговор ---- */
 function talk(o){if(CALL&&CALL!==o.id)hang(o.at);const m=one(o.id)||Store.msg.add('chat',{id:o.id,at:+o.at||Date.now(),role:'user',kind:'call',text:'',ev:[],st:'on'});CALL=m.id}
 function hang(at){const c=call();CALL='';if(c)Store.msg.set(c,{st:'end',dur:Math.round(((+at||Date.now())-c.at)/1000)})}
@@ -5531,7 +5547,7 @@ const act=n=>{const r=AssistantApp.active(n);return {now:r?r.now||'':'',act:r&&r
 function push(now){if(!Persist.srv||!ON)return;if(now===true){clearTimeout(PT);PT=0;const b=Object.assign({t:'st'},act(0),{cl:(State.chat.cl||[]).map(c=>Object.assign({n:c.n},act(c.n))),call:CALL,waits:waits().map(m=>({id:m.id,mic:!m.expr})),more:list().filter(m=>m.id).length>MORE,msgs:list().filter(m=>m.id).slice(-MORE).map(slim)}),j=JSON.stringify(b);if(j===LT)return;LT=j;post('',b).catch(()=>{LT=''});return}
   if(!PT)PT=setTimeout(()=>{PT=0;push(true)},120)}
 ['achat','astate'].forEach(e=>Bus.on(e,()=>{push();if(Q.length)setTimeout(pump,0)}));
-return {on,active:()=>ON,hist,msgTxt,prompt,onText,reply,ask,failed,eyes,eyesTxt,shown,hasEyes:()=>ON&&!!EYES,tools,guard,blind,blob,see,calling:()=>CALL};
+return {on,active:()=>ON,hist,msgTxt,prompt,onText,reply,ask,failed,eyes,full,eyesTxt,shown,hasEyes:()=>ON&&!!EYES,tools,guard,blind,blob,see,calling:()=>CALL};
 })();
 const Bg=(()=>{
 /* ---------- Bg (приложение): сторона фоновой работы сохранения — фоновой части вкладки (#bg) и работы на устройстве (страница-сервер #srv или движок помощника, запрос 46, решение 3).
