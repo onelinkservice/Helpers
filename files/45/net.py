@@ -119,7 +119,7 @@ ME.set_proof_strategy(RNS.Destination.PROVE_ALL)
 BIG = 16000   # кадр больше — ресурсом Reticulum (RNS.Resource: окна, сжатие), меньше — потоком канала; большие данные — ресурсами (решение 2а)
 class Pipe:
     def __init__(s, link, out):
-        s.link, s.out, s.buf, s.w, s.ok = link, out, b'', threading.Event(), False
+        s.link, s.out, s.buf, s.w, s.ok, s.run = link, out, b'', threading.Event(), False, ''
         s.lk = threading.Lock()   # запись в поток канала — из многих потоков запросов: по одному кадру
         ch = link.get_channel()
         s.rw = RNS.Buffer.create_bidirectional_buffer(0, 0, ch, s.ready)
@@ -145,17 +145,21 @@ class Pipe:
         if len(d) > BIG: RNS.Resource(d, s.link); return
         with s.lk: s.rw.write(struct.pack('>I', len(d)) + d); s.rw.flush()
 
+RUN = secrets.token_hex(4)   # этот запуск модуля: по нему второе устройство видит, что мы перезапустились (запрос 73)
 LINKS = {}      # адрес второго конца (hex) → Pipe исходящей связи
 IN = {}         # link_id (hex) → Pipe входящей связи
-WAIT = {}       # id запроса → [Event, ответ]
+WAIT = {}       # id запроса → [Event, ответ, связь]
 PAIR = {}       # link_id → состояние сверки (временный экземпляр)
 
 def got(p, f):
     t = f.get('t')
     if t == 'q':   # запрос с другого устройства → помощнику
-        lid = p.link.link_id.hex(); ri = p.link.get_remote_identity()
-        say({'op': 'in', 'lid': lid, 'id': f.get('id'), 'p': f.get('p'), 'b': f.get('b'), 'from': RNS.Destination.hash(ri, APP, 'helper').hex() if ri else ''})
+        lid = p.link.link_id.hex(); ri = p.link.get_remote_identity(); h = RNS.Destination.hash(ri, APP, 'helper').hex() if ri else ''
+        say({'op': 'in', 'lid': lid, 'id': f.get('id'), 'p': f.get('p'), 'b': f.get('b'), 'from': h})
+        o = LINKS.get(h); r = f.get('r')
+        if o and r and o.run and o.run != r and p.link.activated_at > o.link.activated_at: o.link.teardown()   # второе устройство перезапустилось после нашей связи с ним: она мертва, Reticulum заметил бы это позже
     elif t == 'a':
+        p.run = str(f.get('r') or '')
         w = WAIT.get(f.get('id'))
         if w: w[1] = f; w[0].set()
     elif t in ('c', 'n', 'r'):
@@ -172,6 +176,13 @@ def inbound(link):
     IN[lid] = Pipe(link, False)
 ME.set_link_established_callback(inbound)
 
+def lost(h, l):   # исходящая связь закрылась: ответ по ней прийти не может — ждущие запросы узнают сразу (запрос 73)
+    p = LINKS.get(h)
+    if p and p.link is l: LINKS.pop(h, None)   # новую связь к этому устройству не трогать
+    say({'op': 'closed', 'lid': l.link_id.hex()})
+    for w in list(WAIT.values()):
+        if w[2] is l: w[0].set()
+
 def link_to(h, ms):
     p = LINKS.get(h)
     if p and p.link.status == RNS.Link.ACTIVE: return p
@@ -185,7 +196,7 @@ def link_to(h, ms):
     ri = RNS.Identity.recall(dh)
     if not ri: raise Exception('ключ устройства неизвестен')
     d = RNS.Destination(ri, RNS.Destination.OUT, RNS.Destination.SINGLE, APP, 'pair' if A.pair else 'helper')
-    ev = threading.Event(); L = RNS.Link(d, established_callback=lambda l: ev.set(), closed_callback=lambda l: (LINKS.pop(h, None), say({'op': 'closed', 'lid': l.link_id.hex()}), ev.set()))
+    ev = threading.Event(); L = RNS.Link(d, established_callback=lambda l: ev.set(), closed_callback=lambda l: (lost(h, l), ev.set()))
     if not ev.wait(max(1, ms - (time.time() - t0))) or L.status != RNS.Link.ACTIVE: raise Exception('связь не установилась')
     L.identify(ID)  # второй конец проверяет наш ключ (решение 2е)
     p = Pipe(L, True); LINKS[h] = p
@@ -195,10 +206,13 @@ def request(o):
     i = o.get('id'); ms = max(2, float(o.get('ms') or 30))
     try:
         p = link_to(str(o['to']), ms)
-        ev = threading.Event(); WAIT[i] = [ev, None]
-        p.send({'t': 'q', 'id': i, 'p': o.get('p'), 'b': o.get('b')})
+        ev = threading.Event(); WAIT[i] = [ev, None, p.link]
+        p.send({'t': 'q', 'id': i, 'p': o.get('p'), 'b': o.get('b'), 'r': RUN})
+        if p.link.status == RNS.Link.CLOSED: ev.set()   # закрылась раньше, чем запрос начал ждать
         if not ev.wait(ms): raise Exception('нет ответа за ' + str(int(ms)) + ' с')
-        a = WAIT[i][1]; say({'op': 'res', 'id': i, 'c': a.get('c', 200), 'b': a.get('b')})
+        a = WAIT[i][1]
+        if not a: raise Exception('связь прервалась')
+        say({'op': 'res', 'id': i, 'c': a.get('c', 200), 'b': a.get('b')})
     except Exception as e:
         say({'op': 'res', 'id': i, 'err': str(e)})
     finally:
@@ -264,7 +278,7 @@ for line in sys.stdin:
     elif op == 'ans':
         p = IN.get(str(o.get('lid')))
         if p:
-            try: p.send({'t': 'a', 'id': o.get('id'), 'c': o.get('c', 200), 'b': o.get('b')})
+            try: p.send({'t': 'a', 'id': o.get('id'), 'c': o.get('c', 200), 'b': o.get('b'), 'r': RUN})
             except Exception as e: say({'op': 'log', 'text': 'ответ не ушёл: ' + str(e)})
     elif op == 'pair' and A.pair:   # устройство сети: подключиться к новому помощнику для сверки
         def go(h=str(o.get('to'))):
